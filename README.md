@@ -6,7 +6,7 @@
 
 [Orestro Maps](https://orestro.com/orestro-maps/) is an **Apple Maps alternative for Android**. It’s a fork of [Vela Maps](https://github.com/PimpinPumpkin/Vela) with a new interface inspired by Apple Maps. Vela handles search, routing and turn-by-turn guidance. The search field and place details sit in a card you can reach with your thumb. Unfold your phone and the card moves to the left, leaving the rest of the screen for the map.
 
-**[Download Orestro Maps 0.6.2 for Android](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v0.6.2/Orestro-Maps-0.6.2.apk)** · [Release notes](https://github.com/Lockheed-Martian/Orestro-Maps/releases/tag/v0.6.2) · [Build from source](docs/BUILDING.md)
+**[Download Orestro Maps 0.6.3 for Android](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v0.6.3/Orestro-Maps-0.6.3.apk)** · [Release notes](https://github.com/Lockheed-Martian/Orestro-Maps/releases/tag/v0.6.3) · [Build from source](docs/BUILDING.md)
 
 <p align="center">
   <img src="docs/screenshots/phone-place.png" width="33%" alt="Ferry Building place card with directions, Go, Street View and opening hours">
@@ -14,11 +14,11 @@
   <img src="docs/screenshots/phone-guidance.png" width="33%" alt="Turn-by-turn guidance on Sansome Street with the next two turns above the map and arrival time below">
 </p>
 
-## What’s new in 0.6.2
+## What’s new in 0.6.3
 
-Atlas Map is now **Orestro Maps**. If you already use Atlas Map, open the new APK and choose **Update**. You’ll keep your places, downloaded maps and settings. The map icon stays the same.
+If you stop at a light, the blue location dot no longer appears beside the navigation arrow. Pull up the trip card and you’ll see a gap between the highlighted turn and the lines above and below it.
 
-The [welcome screen](docs/screenshots/welcome-dark.png), launcher and notifications use the new name. In **Settings → About**, you can open the project website, read the release notes or report a problem on GitHub. [Full changelog](CHANGELOG.md)
+This update brings in [Vela v0.5.4310](https://github.com/PimpinPumpkin/Vela/releases/tag/v0.5.4310). Search for a chain to find nearby branches first. You can pan the map while directions are paused, and the route overview stays open when your route changes. [Full changelog](CHANGELOG.md)
 
 ## Getting around
 
@@ -38,11 +38,11 @@ Drag the card down to see more of the map. If you use larger text, it makes room
 
 ## Install and update
 
-1. On a device running **Android 8.0 or later**, download [Orestro-Maps-0.6.2.apk](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v0.6.2/Orestro-Maps-0.6.2.apk). You can verify the file against [SHA256SUMS.txt](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v0.6.2/SHA256SUMS.txt).
+1. On a device running **Android 8.0 or later**, download [Orestro-Maps-0.6.3.apk](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v0.6.3/Orestro-Maps-0.6.3.apk). You can verify the file against [SHA256SUMS.txt](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v0.6.3/SHA256SUMS.txt).
 2. Open the file. If Android asks, allow your browser or file manager to install this app. You can turn that permission off afterward.
 3. Choose **Install** or **Update**. On the first launch, choose which online services you want to use.
 
-Orestro Maps installs separately from Vela. To update Orestro Maps, download the next APK here and open it over your existing installation. If Android reports a signature conflict, back up your saved places before removing anything. [Build and signing details](docs/BUILDING.md)
+If you still have Atlas Map, choose **Update** to keep your saved places, offline maps and settings. Orestro Maps installs separately from Vela. To update Orestro Maps, download the next APK here and open it over your existing installation. If Android reports a signature conflict, back up your saved places before removing anything. [Build and signing details](docs/BUILDING.md)
 
 ## Maps and privacy
 

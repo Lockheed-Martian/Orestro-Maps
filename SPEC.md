@@ -1,11 +1,12 @@
 # Orestro Maps tuning reference
 
-This table comes from [Vela v0.5.3476](https://github.com/PimpinPumpkin/Vela/blob/v0.5.3476/SPEC.md). The core tests compare it with the tuning defaults in the source.
+This table comes from [Vela v0.5.4310](https://github.com/PimpinPumpkin/Vela/blob/v0.5.4310/SPEC.md). The core tests compare it with the tuning defaults in the source.
 
 ### 11.5 Tuning dials
 
-`Calibration.tune(key, compiledDefault)` reads a dial: the phone's adb override first, then the
-bundle's `tuning`, then the compiled default. A value that is not a finite number is skipped.
+`Calibration.tune(key, compiledDefault)` reads a dial: the phone's adb override first, then in a
+canary build the bundle's `tuningCanary` (`TuneOverride.canaryBuild`, set by `AppTune.install`
+from the version name), then the bundle's `tuning`, then the compiled default. A value that is not a finite number is skipped.
 The override is `adb shell setprop debug.vela.tune.<key> <n>`. `AppTune.install` hands its
 reader to `:core` as `TuneOverride.reader` before `VelaApp` injects anything, so a dial read in
 `:core` (`RecheckDials`, the nearby-places fan-out) takes the override too. App code reads
@@ -27,6 +28,7 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 
 | Key | Default | Clamp | Reach | Read in | What it does |
 | --- | --- | --- | --- | --- | --- |
+| `addressBusinesses` | 1 | switch | remote+adb | `AddressBusinesses.kt` | a house address's card lists the businesses at it under "At this place", from the search rows and its details reply (5.6, Suggestions and addresses); 0 lists the same-spot results under "Also at this location" |
 | `againstPassFixes` | 2 (`NavEngine.AGAINST_PASS_FIXES`) | 1 to 2: with 3 the car collects the reroute's hits first | remote+adb | `NavEngine.kt` | fixes in a row a match that rule moves more than 80 m ahead must hold for before progress takes it |
 | `againstPassM` | 20 (`NavEngine.AGAINST_PASS_M`) | 0 turns it off, else up to 100 | remote+adb | `NavEngine.kt` | on a drive at 5 m/s or more, meters added to a match on a pass of the line running more than 120 degrees against the car's course, so on a route that drives a road twice the car is placed on the pass going its way (4.6, Progress and off route) |
 | `againstPassSkip` | 1 | switch | remote+adb | `NavEngine.kt` | when progress lands on the pass back by the against-pass rule's jump, the steps it went past are skipped with nothing said and guidance goes on with the step ahead (4.6, Progress and off route); 0 leaves the steps within 75 m behind the landing point to be said |
@@ -53,6 +55,13 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 | `arriveOnLine` | 1 | switch | remote+adb | `NavEngine.kt` | the straight-line arrivals wait for a car on a line that still turns before its end (`arriveDetourM`, `arriveNearM`, `arriveOffLineM`); 0 off |
 | `bikeShareGroupsMin` | 10 | 5 to 120 | remote+adb | `OpenServiceDials.kt` | how long the bike-share systems found around the view or a trip are kept |
 | `bikeShareRefreshSec` | 60 | 30 to 600 | remote+adb | `OpenServiceDials.kt` | how often the bike-share stations around the view are asked again |
+| `brandFirst` | 1 | switch | remote+adb | `BrandFirst.kt` | a chain's branches lead the other places in its results (5.6); 0 lists all nearest first |
+| `bridgeLongerM` | 300 (`RouteBridge.LONGER_M`) | 0 to 3000 | remote+adb | `RouteBridge.kt` | meters past `bridgeLongerPct` the bridged route to the next stop or the end may run longer than the open router's own; longer, the full reroute is asked (4.6, Rerouting) |
+| `bridgeLongerPct` | 5 (`RouteBridge.LONGER_PCT`) | 0 to 50 | remote+adb | `RouteBridge.kt` | percent the bridged route may run longer than the open router's own, plus `bridgeLongerM` |
+| `bridgeMaxSpeedMs` | 8 (`RouteBridge.MAX_SPEED_MPS`) | 0 to 30 | remote+adb | `RouteBridge.kt` | a reroute is bridged only from a car under this speed, m/s |
+| `bridgeRejoinM` | 300 (`RouteBridge.REJOIN_M`) | 50 to 1000 | remote+adb | `RouteBridge.kt` | the open router's route must run back onto the route the car left within this much travel; the join may lie up to twice this past where the car left it |
+| `bridgeReroute` | 0 | switch | remote+adb | `RouteBridge.kt` | a slow reroute whose open-router route soon runs back onto the route the car left drives that route to the join and the old route from there, with no Google request (4.6, Rerouting); 0 is the full reroute |
+| `bridgeWaitMs` | 3000 (`RouteBridge.WAIT_MS`) | 500 to 6000 | remote+adb | `RouteBridge.kt` | how long the bridge waits for the open router before the full reroute is asked |
 | `browseZoom` | 15.5 | 12 to 18 | remote+adb | `VelaMapView.kt` | zoom of the launch fly-to, of Re-center with nothing open, and of a fly to a place with its sheet up |
 | `browseZoomFocus` | 16.5 | 12 to 18 | remote+adb | `VelaMapView.kt` | zoom of Re-center with a sheet or side panel up |
 | `browseZoomWide` | 14.5 | 12 to 18 | remote+adb | `VelaMapView.kt` | zoom of a fly to a target with no sheet up |
@@ -103,7 +112,9 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 | `exitEarlyStretchM` | 4800 (`EXIT_EARLY_STRETCH_M`) | `exitEarlyM` to 20000 | remote+adb | `VoiceDials.kt` | the shortest stretch from the merge, ramp, fork or keep before an exit (or the route's start) that has the two-mile line |
 | `exitFarM` | 850 (`EXIT_FAR_M`) | 400 to 1250, 0 turns it off | remote+adb | `VoiceDials.kt` | the farthest out a drive's freeway exit says its first approach line, "In half a mile" |
 | `farNearGapS` | 12 (`NavEngine.FAR_NEAR_GAP_S`) | 0 turns it off, else 1 to 30 | remote+adb | `VoiceDials.kt` | on a drive, a roundabout's or U-turn's far line due less than this many seconds before its near line, at 15 m/s or the car's speed when faster, is not said, and the near line is the step's one approach line (4.6, Guidance) |
+| `fasterEnoughS` | 300 (`FASTER_ENOUGH_S`) | 0, or 90 to 3600 | remote+adb | `NavSession.kt` | a faster route that saves this many seconds is offered even when that is under 10% of the time left; 0 for the 10% alone |
 | `fasterOfferTtlS` | 45 (`FASTER_OFFER_TTL_S`) | 0, or 15 to 600 | remote+adb | `NavSession.kt` | an unanswered faster-route offer is dropped as a dismissal after this many seconds, so re-checks go on (4.6, Rechecks and faster routes); 0 never drops it |
+| `fasterSameReply` | 1 | switch | remote+adb | `NavSession.kt` | a faster route's saving is measured against Google's time for the road being driven in the same reply, else only where the two routes differ (4.6); 0 measures it against the drive's own time left |
 | `fasterTurnOff` | 1 | switch | remote+adb | `NavSession.kt` | a faster route is offered only with its turn off the road being driven far enough ahead, and an offer up goes when the car reaches that turn (4.6, Rechecks and faster routes); 0 offers and takes it wherever the turn is |
 | `fasterTurnOffDropS` | 4 (`FASTER_TURN_OFF_DROP_S`) | 0 to 30 | remote+adb | `NavSession.kt` | an offer up is withdrawn once its turn off this road is this many seconds ahead at the car's speed (at least 40 m) |
 | `fasterTurnOffLeadS` | 12 (`FASTER_TURN_OFF_LEAD_S`) | 0 to 60 | remote+adb | `NavSession.kt` | a faster route is offered only when its turn off this road is at least this many seconds ahead at the car's speed, or `fasterTurnOffMinM` |
@@ -122,6 +133,7 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 | `googleLatinBeforeM` | 120 (`GoogleLatinNames.BEFORE_M`) | 20 to 300 | remote+adb | `NamingDials.kt` | meters before a step along the line that such a Google step may sit: Google puts a turn where its slip lane begins (4.2, LineNamer); also the end of the departure's stretch left out for the same reason |
 | `googleLatinDepartM` | 100 (`GoogleLatinNames.DEPART_M`) | 30 to 1000 | remote+adb | `NamingDials.kt` | meters of line the departure's street must share with a street Google names, by its departure or a step, to take that street's Latin name (4.2, LineNamer) |
 | `googleLatinNames` | 1 | switch | remote+adb | `NamingDials.kt` | a step onto a street the map names in a script other than Latin, and the departure's street, record Google's Latin name for it in `Route.roadNamesLatin`, which a reader who cannot read that script sees and hears (4.2, LineNamer; 9.2); 0 leaves the map's name |
+| `googleReqLog` | 0 | switch | adb-only | `VelaApp.kt` | logs every Google request's kind and host/path under `VelaGoogleReq` (without query parameters); read at launch |
 | `googleRingNotExit` | 1 | switch | remote+adb | `DirectionsDials.kt` | a step of Google's that takes a numbered exit of a junction (a roundabout named for its place) or leaves a parking lot is no exit (4.2, LineNamer); 0 leaves out only a step that says "roundabout" |
 | `googleStepPoints` | 1 | switch | remote+adb | `DirectionsDials.kt` | Google's own short step list is placed step by step at each step's point on the line, between a start and an arrival (3.4); 0 places them by their share of the step meters, the last at the line's end |
 | `gpsBrake` | 1 | switch | remote+adb | `VelaMapView.kt` | the drive arrow slows at the GPS speed's own trend when that brakes harder; 0 off |
@@ -131,6 +143,10 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 | `gyroTraceAt` | unset | none | adb-only | `GyroTurn.kt` | the `elapsedRealtime` in ms at which the played trace's `t_ms` 0 falls; MockDrive sets it at a trip's first fix |
 | `headLeadS` | 0.3 | 0 to 2 | remote+adb | `VelaMapView.kt` | seconds ahead of the arrow its heading is taken. Read every 2 s |
 | `headWinMin` | 12 | 0 to 40 | remote+adb | `VelaMapView.kt` | meters either side of the arrow its heading's chord spans at least. Read every 2 s |
+| `healSameRoads` | 1 | switch | remote+adb | `RouteHeal.kt` | a re-check's route that brings only names or lanes has to run on the drive's own roads to the end (4.6, Rechecks and faster routes); 0 takes one that goes another way into the destination |
+| `houseByName` | 1 | switch | remote+adb | `MapAskDials.kt` | a submitted street and number with no street word asks the autocomplete for the house (5.6, Suggestions and addresses) |
+| `imageCacheClear` | 0 | switch | adb-only | `VelaApp.kt` | clears Coil's disk image cache at launch, for A/B image-cache runs |
+| `imagesOnScreen` | 0 | switch | remote+adb | `OnScreenImage.kt` | 1 defers below-the-fold place-sheet images until their slot comes within 320 dp of the window (3.7); 0 loads every image on mount |
 | `interstateEye` | 1 | switch | remote+adb | `NavStrings.kt` | an Interstate is said with a stressed I ("eye 80") everywhere, and "toward" before one gets no comma (9.1); 0 says "I 80", and "Interstate 80" after a comma following "toward" |
 | `keepUpdating` | 1 | switch | remote+adb | `KeepUpdating.kt` | the "Keep Vela updating" notice and the "The update didn't install" message on a phone with Google's verifier (15, Keep Vela updating); 0 shows neither. The guide and the About row stay |
 | `keepUpdatingNotice` | unset | 1 on, 0 off; unset or below 0 follows the date | remote+adb | `KeepUpdating.kt` | the one-time "Keep Vela updating" notice on a phone with Google's verifier; unset, it shows from `keepUpdatingNoticeFrom` on (15, Keep Vela updating) |
@@ -155,7 +171,7 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 | `modeEtaWalk` | 1 | switch | remote+adb | `MapAskDials.kt` | prefetch the walk time |
 | `nativeDetails` | 1 | switch | remote+adb | `MapViewModel.kt` | reads a place's details with one request; 0 from the hidden page (3.7) |
 | `nativePlacePhotos` | 1 | switch | remote+adb | `MapViewModel.kt` | reads a place's first photos with one request; 0 from the hidden page |
-| `nativeReviewFeed` | 0 | switch | remote+adb | `MapViewModel.kt` | 1 asks the review feed for a place's first reviews |
+| `nativeReviewFeed` | 0 | switch | remote+adb | `MapViewModel.kt`, `GoogleMapsDataSource.kt` | 1 asks Maps' `qv9Egd` review feed when the Reviews tab opens, and after an empty first page from Search (3.7); 0 leaves it out |
 | `navBubblesDetached` | 0 | switch | remote+adb | `VelaMapView.kt` | 1 keeps the cross-street bubbles while the drive camera is off the car |
 | `navTraceLog` | 0 | switch | adb-only | `NavTrace.kt` | writes each nav trace row to logcat (`VelaNavTrace`); read every 5 s |
 | `netLog` | 0 | switch | adb-only | `CronetTransport.kt`, `VelaApp.kt` | Cronet's network log for 90 s and the WebView remote inspector |
@@ -195,6 +211,9 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 | `openSoon` | 1 | switch | remote+adb | `PlaceContent.kt` | Settings > Search "Include places opening soon" is offered; 0 hides it and leaves it out of the settings search, and the Open now filter and default go back to open places and Google's open now answer (5.6) |
 | `openSoonFew` | 10 | 0 (never) to 60 | remote+adb | `PlaceContent.kt` | with "Include places opening soon" on, when fewer of Google's plain answer than this pass the Open now filter, Google's open now answer joins it (5.6) |
 | `openSoonMin` | 30 | 5 to 120 | remote+adb | `PlaceContent.kt` | minutes ahead a closed place may open in and still pass the Open now filter with "Include places opening soon" on (5.6) |
+| `openSpreadCellKm` | 10 | 2 to 50 | remote+adb | `MapViewModel.kt` | the grid cell, in km, that Google's open now answer is asked again on around the view; at most a third of the view's longer side (5.6) |
+| `openSpreadCells` | 8 | 0 (off) to 12 | remote+adb | `MapViewModel.kt` | spots around the view Google's open now answer is asked again at when it is short; 0 asks only the first answer (5.6) |
+| `openSpreadFew` | 10 | 1 to 60 | remote+adb | `MapViewModel.kt` | when fewer of Google's open now answer than this pass the Open now filter, it is asked again around the view (5.6) |
 | `osmComplexM` | 160 (`OsmStations.COMPLEX_M`) | 0 to 400 | remote+adb | `OpenServiceDials.kt` | meters between the outlines of two OSM stations whose names say one station, for them to be one icon (8, Stations from OSM) |
 | `osmStations` | 0 | switch | remote+adb | `OpenServiceDials.kt`, `OsmStationFiles.kt` | station stops join the OSM station a downloaded station table places them in, one icon per OSM station complex under OSM's name (8, Stations from OSM); 0 groups by the feed rules alone and downloads no table |
 | `osrmTries` | 3 | 1 to 3 | remote+adb | `OpenServiceDials.kt` | cap on the tries of every OSRM route request (a reroute's 1 stays 1) |
@@ -210,16 +229,25 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 | `pickedOnLine` | 1 | switch | remote+adb | `DirectionsDials.kt` | one of Google's other routes, picked or leading a drive's answer, is built on its own line as the top route is (4.2, `nameRoute`); 0 snaps the open router through it first |
 | `pinchStartInch` | 0.1 | 0.02 to 0.5 | remote+adb | `MapZoomGestures.kt` | span change, in inches, before a pinch zooms |
 | `placeDictionary` | 1 | switch | remote+adb | `PlaceDictionary.kt` | an English voice speaks with the app's place-name dictionary; 0 restores the voice's own. Read at voice load (9.1) |
+| `placeEnd` | 1 | switch | remote+adb | `DestinationPlaces.kt` | a trip to a Google place ends where Google's route ends, however far from the pin (`placeEndMaxM`), for the drive, its re-checks and its reroutes; 0 for the pin and an entrance within 400 m |
+| `placeEndMaxM` | 5000 | 500 to 30000 | remote+adb | `DestinationPlaces.kt` | the farthest from the pin that Google's end is still the place's |
 | `placeRetryMs` | 2500 | the wait 0 to 20 s | remote+adb | `MapViewModel.kt` | wait before a place load's second try |
 | `placeRetryStepMs` | 1000 | the wait 0 to 20 s | remote+adb | `MapViewModel.kt` | added to the wait for each further try |
 | `placesOneSetRev` | 20260923 | none | remote+adb | `MapViewModel.kt` | a places archive this new or newer hides the basemap's own points |
 | `placeTries` | 3 | 1 to 5 | remote+adb | `MapViewModel.kt` | tries per place load while Settings retries them |
+| `poorSpeedAcc` | 0.8 (`PositionFilter.POOR_SPEED_ACC`) | 0 (off), else 0.3 to 5 | remote+adb | `PositionFilter.kt` | in a car at 5 m/s or faster, a fix whose speed is rated this many m/s or worse is taken loosely by FreeFused |
+| `poorSpeedNoise` | 3 (`PositionFilter.POOR_NOISE`) | 1 to 10 | remote+adb | `PositionFilter.kt` | times the rated noise such a fix's velocity gets |
+| `poorSpeedPos` | 1 (`PositionFilter.POOR_POS`) | 0 to 3 | remote+adb | `PositionFilter.kt` | times such a fix's accuracy, the best position the model claims on it |
 | `poorStart` | 1 | switch | remote+adb | `PoorStart.kt` | a drive whose route was planned from no fix or a poor one says nothing until a good fix places the car, and plans again at once from a good fix off its line (4.6, Rerouting); 0 starts it as a route planned from a good fix |
 | `poorStartAccM` | 100 (`PoorStart.POOR_ACC_M`) | 50 to 2000 | remote+adb | `PoorStart.kt` | a route planned from a fix wider than this is planned from a poor fix |
 | `poorStartAsks` | 3 (`PoorStart.ASKS`) | 1 to 10 | remote+adb | `PoorStart.kt` | replans a poor start asks before a failed one lets the old route speak |
 | `poorStartGoodM` | 25 (`PoorStart.GOOD_ACC_M`) | 5 to 50 | remote+adb | `PoorStart.kt` | a fix this good or better places the car for a poor start |
 | `poorStartOffM` | 40 (`PoorStart.OFF_M`) | 10 to 300 | remote+adb | `PoorStart.kt` | a good fix farther than this plus its own accuracy from the line plans a poor start again |
 | `poorStartWaitFixes` | 30 (`PoorStart.WAIT_FIXES`) | 5 to 300 | remote+adb | `PoorStart.kt` | fixes a poor start waits for a good one before its route speaks anyway |
+| `popularBlankWarm` | 1 | switch | remote+adb | `WebPopularTimesFetcher.kt` | warms the popular-times WebView with a blank google.com document when session cookies already exist instead of loading the home page (3.7) |
+| `popularCacheSkip` | 0 | switch | adb-only | `WebPopularTimesFetcher.kt` | skips reading and writing `PopularTimesCache`, for cold popular-times runs |
+| `popularNav` | 1 | switch | remote+adb | `WebPopularTimesFetcher.kt` | navigates the hidden WebView to the Search URL when the same-origin `fetch` returns a JavaScript-required shell (3.7); 0 stops after the shell |
+| `popularPageLean` | 1 | switch | remote+adb | `WebPopularTimesFetcher.kt` | skips images, fonts and media inside the hidden popular-times WebView (`PageResourceRules`); 0 loads every subresource |
 | `provinceHighway` | 1 | switch | remote+adb | `NavStrings.kt` | English says a Canadian province's route as "Highway 401", Quebec's as "Route 132" (9.1); 0 says "State Route" |
 | `puckGestureSwap` | 0 | switch, not 0 | adb-only | `VelaMapView.kt` | swaps to the map's own arrow symbol during gestures; read once per drive |
 | `puckPassByHeading` | 1 | switch | remote+adb | `VelaMapView.kt` | a fix against the nearest pass of a street the route drives both ways is drawn on the pass that runs its way (4.7, the drawn arrow); 0 frees the arrow as for a wrong turn |
@@ -231,6 +259,7 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 | `renameSlightMaxDeg` | 45 | 10 to 59 | remote+adb | `RouteGeometry.kt` | the most that slight bend may turn and still be a rename (4.2) |
 | `renameSlightQuiet` | 1 | switch | remote+adb | `RouteGeometry.kt`, `ValhallaRouter.kt` | the map matcher's slight bend onto a road of another name, with no road going on ahead, is a silent rename (4.2); 0 says "Turn slight left onto" |
 | `replayLive` | 0 | switch, above 0 | adb-only | `NavController.kt` | a trip replay reroutes live (re-drive, 4.10) |
+| `rerouteKeepsLead` | 1 | switch | remote+adb | `GoogleMapsDataSource.kt` | a reroute's answer leads with the route picked for going on, not the soonest in the time sort (4.6); 0 lets the sort decide |
 | `reviewsCacheSec` | 21600 | 60 to 86400 | remote+adb | `MapAskDials.kt` | how long a place's first reviews are reused |
 | `roadEdge` | 1 | switch, above 0 | remote+adb | `VelaMapView.kt` | road edges |
 | `roadHeading` | 0 | switch | remote+adb | `RoadHeadingDials.kt` | with no route, the direction of the road the fix snaps onto turns the view and the arrow on the phone and the car screen in place of the GPS course (4.7, Free-drive follow, Road heading; 10.6) |
@@ -246,9 +275,12 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 | `roadWidthScale` | 1 | 0 to 3 | remote+adb | `VelaMapView.kt` | scales road, route and alternate widths in meters; 0 leaves the base curves |
 | `routeIdDigits` | 5 (`ROUTE_ID_DIGITS`) | 0, or 5 to 12 | remote+adb | `RouteRef.kt` | a ref whose number runs to this many digits is a road's ID and no route: no shield, pill or spoken number (4.6); 0 turns the rule off |
 | `routeOutline` | 1 | switch, above 0 | remote+adb | `VelaMapView.kt` | route outlines; read at style load |
+| `seamRoad` | 1 | switch | remote+adb | `NamingDials.kt` | where a stretch gives way to the open route, a step with no road is on the open route's road from there |
+| `searchPopularTimes` | 0 | switch | remote+adb | `MapViewModel.kt`, `WebPopularTimesFetcher.kt` | 1 reads a place's missing week of popular times from Google Search's result page (`SearchPopularTimesParser`, 3.7); 0 keeps the Maps details retries and the details page |
 | `searchRefusalHoldS` | 60 (`SearchRefusal.HOLD_S`) | 0 to 600 | remote+adb | `SearchRefusal.kt` | seconds after Google refuses a search that no search request goes to Google and the open search answers (5.6); 0 asks again at the next search |
 | `searchRefusals` | 1 | switch | remote+adb | `SearchRefusal.kt` | a search, suggestion or next page Google refuses (`GoogleRefusal`) is not asked again, starts the hold, and the open search answers (5.6); 0 reads a refusal as a failed reply |
 | `searchRefusalSim` | 0 | 1 to 3 | adb-only | `SearchRefusalSim.kt` | answers Google's search and autocomplete on the phone as a refusal and sends nothing: 1 HTTP 429, 2 the sorry page, 3 the consent wall (5.6) |
+| `searchReviews` | 0 | switch | remote+adb | `MapViewModel.kt`, `GoogleMapsDataSource.kt` | 1 asks Google Search's 20-per-page review feed when the Reviews tab opens (`SearchReviewParser`, 3.7), the hidden page only when it comes back empty; 0 scrapes the hidden page |
 | `session400Sim` | 0 | 0 to 5 | adb-only | `Session400Sim.kt` | answers the next n searches typed after it is set with HTTP 400 on the phone and sends nothing; 0, then n again, arms it again (3.6, Sessions) |
 | `sessionHeal400` | 1 | switch | remote+adb | `SessionHeal.kt` | a search, suggestion, nearby-places search, place details, dropped-pin lookup or directions request answered HTTP 400 starts a new Google session and is asked once more (3.6, Sessions); 0 reads the 400 as drift |
 | `sessionHealGapMin` | 10 (`SessionHeal.GAP_MIN`) | 1 to 1440 | remote+adb | `SessionHeal.kt` | minutes between two new sessions started after a 400; a 400 within it is drift |
@@ -265,6 +297,7 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 | `startJoinWrongDeg` | 120 (`StartJoin.WRONG_WAY_DEG`) | 90 to 170 | remote+adb | `StartJoin.kt` | a course this far or more off the line's way, inside the off-route corridor at the heading term's speed, counts toward a wrong way beside the street |
 | `startJoinWrongFixes` | 2 (`StartJoin.WRONG_WAY_FIXES`) | 1 to 10 | remote+adb | `StartJoin.kt` | fixes in a row of that which end the start's wait: a wrong way, not a lot (4.6, Rerouting) |
 | `startQuiet` | 1 | switch | remote+adb | `StartJoin.kt` | a reroute asked before the car has been on its route, in the first `startJoinS` plus 10 fixes of a drive, plans again quietly, once per start: no chime, no "Rerouting" (4.6, Rerouting); 0 announces it |
+| `startRecheck` | 1 | switch | remote+adb | `StartJoin.kt` | a re-check's route from where the car is replaces one it has not reached since the start of the drive (4.6, Rerouting); 0 waits for the grace |
 | `stateRouteKnownCodes` | 1 | switch | remote+adb | `NavStrings.kt` | English says a hyphenated route number as "State Route" only for a US state or Canadian province code (9.1); 0 does it for any two capitals ("AP-7") |
 | `stationNameMatch` | 1 | switch | remote+adb | `OpenServiceDials.kt` | two stations of different transit feeds within 160 m are one icon when their names nest, and an intercity stop named for its city joins the nearest station within 200 m (8, Stops and boards); 0 joins stations on an equal station key or a shared station code only |
 | `stepsByLeg` | 1 | switch | remote+adb | `NavEngine.kt` | a route cut at its stops places each leg's steps on that leg's stretch of the line, for the drive, `StepFit` and the turn arrows (4.6, Progress and off route); 0 places them on the whole line |
@@ -283,8 +316,12 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 | `stopsGoogleLine` | 1 | switch | remote+adb | `DirectionsDials.kt` | a drive with stops follows Google's line leg by leg when Google's route passes every stop (4.4, Trips with stops on Google's line); 0 keeps the open router's route through the stops |
 | `stopsTurnRound` | 1 | switch | remote+adb | `DirectionsDials.kt` | a reroute through stops sets Google's route through them aside for the open router's when Google's turns the car round and the open router's turns it round less for little more (4.4); 0 takes Google's whichever way it starts |
 | `streamLimits` | 0 | exactly 1 | adb-only | `MapViewModel.kt` | reads the streamed speed limits even over a downloaded region |
+| `suggestAroundKm` | 6 (`SuggestFrom.AROUND_YOU_M`) | 2 to 100 | remote+adb | `MapAskDials.kt` | km, the height of the window the autocomplete is asked over around the user, on the phone and in the car (5.6, Suggestions and addresses) |
 | `suggestDebounceMs` | 320 | 150 to 1500 | remote+adb | `MapAskDials.kt` | autocomplete is asked once typing pauses this long |
+| `suggestDragMin` | 10 | 0 to 120 | remote+adb | `MapAskDials.kt` | minutes a view the user dragged the bare map to stays the point the suggestions look around (5.6, Suggestions and addresses) |
+| `suggestFromYou` | 1 | switch | remote+adb | `MapAskDials.kt` | suggestions look around the user within 50 km of the view (`SuggestFrom`, 5.6); 0 looks around the view |
 | `suggestMinChars` | 2 | 2 to 5 | remote+adb | `MapAskDials.kt` | autocomplete is asked from this many characters; local matches still start at 2 |
+| `suggestNearest` | 1 | switch | remote+adb | `SuggestNearFirst.kt` | a chain's near autocomplete rows go by distance (5.6, Suggestions and addresses); 0 keeps Google's order among them |
 | `suggestNearFirst` | 1 | switch | remote+adb | `SuggestNearFirst.kt` | a chain's autocomplete rows near the view lead its far ones (5.6, Suggestions and addresses); 0 keeps Google's order |
 | `suggestNearKm` | 80 (`SuggestNearFirst.NEAR_KM`) | 10 to 1000 | remote+adb | `SuggestNearFirst.kt` | km from the view's center an autocomplete row is near |
 | `suggestNearSpans` | 1 (`SuggestNearFirst.NEAR_SPANS`) | 0 to 5 | remote+adb | `SuggestNearFirst.kt` | window heights from the view's center a row is also near, when that is more than `suggestNearKm` |
@@ -301,6 +338,7 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 | `trailingTownHits` | 1 (`TrailingTown.MIN_HITS`) | 1 to 20 | remote+adb | `TrailingTown.kt` | results of page one whose address town is the trailing words, needed to read them as a town |
 | `trailingTownKm` | 50 (`TrailingTown.TOWN_KM`) | 5 to 300 | remote+adb | `TrailingTown.kt` | the town Google answers the lookup with must be this close to one of those results |
 | `trailingTownNameShare` | 0.25 (`TrailingTown.NAME_SHARE`) | 0 to 1 | remote+adb | `TrailingTown.kt` | at this share of page one's names carrying the trailing words they are part of a name, not a town; 0 never reads a town |
+| `trailingTownSuggest` | 1 | switch | remote+adb | `TrailingTown.kt` | a chain's name with words after it that page one does not place is looked up in the autocomplete (5.6) |
 | `trailingTownWords` | 3 (`TrailingTown.MAX_WORDS`) | 1 to 4 | remote+adb | `TrailingTown.kt` | the most words a trailing town may have |
 | `transitAppLanguage` | 1 | switch | remote+adb | `WebDirectionsFetcher.kt` | transit directions in the app's language; 0 in English |
 | `transitHl` | unset | text | adb-only | `WebDirectionsFetcher.kt` | forces one language for transit directions |
@@ -320,6 +358,7 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 | `turnBansOff` | 0 | switch | adb-only | `VelaApp.kt` | keeps Google's turns where both open routers find them banned (`TurnBans`); read at launch |
 | `turnBanSpliceMaxM` | 1500 (`SPLICE_MAX_EXTRA_M`) | none | adb-only | `VelaApp.kt` | meters a way round may add before it replaces a banned turn; read at launch |
 | `turnCardGlyphDp` | 16 (`TURN_CARD_GLYPH_DP`) | 10 to 18 | adb-only | `VelaMapView.kt` | the light's housing or the stop sign's red field in the turn's street callout, dp, its white ring and outline on top; read when the callout is drawn |
+| `turnCardScale` | 1.3 (`TURN_CARD_SCALE`) | 0.8 to 1.8 | remote+adb | `VelaMapView.kt` | the size of the turn's street callout with a light or stop sign, name and sign included, against the plain blue bubble (4.9, Street callouts); read when the callout is drawn |
 | `turnDeclutter` | 1 | switch, not 0 | adb-only | `VelaMapView.kt` | 0 never hides layers in turns or gestures, for A/B; read once per drive |
 | `turnZoomMin` | 12 (`ZOOM_TURN_MIN`) | 8 to 15.5 | remote+adb | `NavFraming.kt` | floor of Zoom to the next turn when the user picked none; read every frame (4.7) |
 | `ukEnglish` | 1 | switch | remote+adb | `RegionRules.kt` | on a phone whose region is GB, English says yards and "a quarter of a mile", the card and the car show yards, and a numbered exit is said as its junction (4.6); 0 says feet and exits as in the US |
@@ -327,6 +366,7 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 | `useCronet` | 1 | switch | remote+adb | `CronetTransport.kt` | 0 sends Google requests over OkHttp instead of Cronet |
 | `uturnSpurM` | 60 (`HybridRoute.SPUR_M`) | 0 to 150 | remote+adb | `HybridRoute.kt` | a matched turn right after a dropped U-turn whose way back is at most this many meters takes the side Google's line bends to (4.2, Stitch); 0 turns it off |
 | `valhallaTries` | 2 | 1 to 3 | remote+adb | `OpenServiceDials.kt` | tries of a planning Valhalla bike route (a reroute makes 1) |
+| `voiceFakeBluetooth` | 0 | switch | adb-only | `VoiceOverBluetooth.kt` | counts a Bluetooth output as connected for "Play voice over Bluetooth", so the steering to the phone's own output can be tried on a phone with none (9.1) |
 | `voiceText` | unset | text | adb-only | `MapViewModel.kt` | dictation returns these words as heard |
 | `walkDistanceOnly` | 1 | switch | remote+adb | `WalkDials.kt` | a walk leaves its route by distance only: the course never counts against it (4.6, Progress and off route); 0 counts the course from the walking floor, as a ride's |
 | `walkJogM` | 25 | 5 to 40 | remote+adb | `WalkDials.kt` | a walk's turn followed within this many meters by another is one movement, dropped when the two end within 30 degrees of the way they began (4.3, Walking) |
@@ -339,6 +379,7 @@ rows are out of order. One row per key on one line, sorted by key with case igno
 | `walkStartPass` | 1 | switch | remote+adb | `WalkDials.kt` | a walk's first fix passes, without a word, the turns the walker already stands past (4.3, Walking); 0 says the line at the turn for them |
 | `walkStartPassM` | 100 | 20 to 300 | remote+adb | `WalkDials.kt` | how far along the walk its first fix is looked for, meters |
 | `walkStartPassMinM` | 5 | 0 to 30 | remote+adb | `WalkDials.kt` | a turn counts as passed only this far behind the first fix, meters |
+| `waterNamesClear` | 1 | switch | remote+adb | `VelaMapView.kt` | in a drive a creek's or river's name shows only where it clears the route (6.3, Symbol order); 0 lets the route cover it. Read when a drive starts |
 | `webProxy` | 0 | switch | remote+adb | `WebProxy.kt` | 1 sends a hidden Google page's requests from the app (3.6) |
 | `webProxyBlockLogs` | -1 | below 0 follows Settings | remote+adb | `WebProxy.kt` | 1 blocks a page's telemetry, 0 lets it through; below 0 the Privacy setting decides |
 | `webProxyPosts` | 1 | switch | remote+adb | `WebProxy.kt` | the proxy also takes a page's POSTs |

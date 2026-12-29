@@ -599,17 +599,19 @@ fun StepRow(
     val ink = if (passed) dim else SheetPalette.ink(dark)
     // Signs, lanes and the lane hint carry their own colors; fade them instead.
     val fade = if (passed) Modifier.alpha(PASSED_ALPHA) else Modifier
+    val shape = RoundedCornerShape(18.dp)
+    val tint = if (highlighted || active) MaterialTheme.colorScheme.primary.copy(alpha = 0.105f) else Color.Transparent
     Column(modifier) {
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(
-                                if (highlighted || active) MaterialTheme.colorScheme.primary.copy(alpha = 0.105f)
-                                else Color.Transparent,
-                            )
-                            .then(if (onClick != null) Modifier.dpadHighlight(RoundedCornerShape(18.dp)).clickable(onClick = onClick) else Modifier)
-                            .padding(vertical = 12.dp, horizontal = 9.dp),
+                            .clip(shape)
+                            .then(if (onClick != null) Modifier.dpadHighlight(shape).clickable(onClick = onClick) else Modifier)
+                            // Split the original 12 dp around the tint. The full row stays tappable
+                            // and the preview and expanded sheet keep identical step heights.
+                            .padding(vertical = 6.dp)
+                            .background(tint, shape)
+                            .padding(vertical = 6.dp, horizontal = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(

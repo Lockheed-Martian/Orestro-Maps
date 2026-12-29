@@ -1,5 +1,15 @@
 # Release history
 
+## 0.6.3 · December 29, 2026
+
+[Download Orestro-Maps-0.6.3.apk](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v0.6.3/Orestro-Maps-0.6.3.apk) · [Complete source](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v0.6.3/Orestro-Maps-0.6.3-source.zip)
+
+- During guidance, the navigation arrow replaces the location dot even when you’re stopped and GPS has no heading.
+- The highlighted turn in the trip card now has space above and below it. You can still tap anywhere on the row.
+- With [Vela v0.5.4310](https://github.com/PimpinPumpkin/Vela/releases/tag/v0.5.4310), searching for a chain puts nearby branches first. You can also type a street name followed by a house number.
+- Route overview stays open through a reroute. You can pan the map while guidance is paused. More turns show traffic lights or stop signs.
+- The new **Play voice over Bluetooth** setting lets you keep directions on your phone speaker while a headset or car is connected.
+
 ## 0.6.2 · December 23, 2026
 
 [Download Orestro-Maps-0.6.2.apk](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v0.6.2/Orestro-Maps-0.6.2.apk) · [Complete source](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v0.6.2/Orestro-Maps-0.6.2-source.zip)

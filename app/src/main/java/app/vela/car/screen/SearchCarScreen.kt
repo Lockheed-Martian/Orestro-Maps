@@ -185,7 +185,7 @@ class SearchCarScreen(
                 if (submit) {
                     deps.mapDataSource.search(text, near).places
                 } else {
-                    val auto = deps.mapDataSource.suggest(text, near, SUGGEST_SPAN_M)
+                    val auto = deps.mapDataSource.suggest(text, near, suggestSpanM(text))
                     foundQueries = auto.queries
                     // Nothing from the autocomplete (Google off): the online search answers instead.
                     if (auto.places.isEmpty() && auto.queries.isEmpty()) deps.mapDataSource.search(text, near).places else auto.places
@@ -267,18 +267,21 @@ class SearchCarScreen(
     }
 
     private fun offlineSearch(text: String, near: app.vela.core.model.LatLng?): List<Place> {
-        val addrs = if (app.vela.core.data.OfflineAddressStore.looksLikeAddress(text))
-            runCatching { deps.offlineAddresses.geocode(text, near, limit = 4) }.getOrDefault(emptyList()) else emptyList()
+        val addrs = runCatching { deps.offlineAddresses.lookup(text, near, limit = 4) }.getOrDefault(emptyList())
         // Places around the car only, as for a search Google refused (CarOpenSearch.AREA_M).
         val pois = app.vela.core.data.OfflineRank.within(
             runCatching { deps.offlinePois.search(text, near, limit = 12) }.getOrDefault(emptyList()), near, CarOpenSearch.AREA_M,
         )
-        return (addrs + pois).distinctBy { it.id }
+        return (if (app.vela.core.data.OfflineAddressStore.leads(text, pois)) addrs + pois else pois + addrs).distinctBy { it.id }
     }
 
     private companion object {
         /** The autocomplete window around the car: a town, like the phone's default. */
-        const val SUGGEST_SPAN_M = 20_000.0
+        const val ADDRESS_SPAN_M = 20_000.0
+
+        /** The window asked around the car: the phone's around the user, wider for a house address. */
+        fun suggestSpanM(text: String): Double =
+            if (app.vela.core.util.AddressQuery.parse(text) != null) ADDRESS_SPAN_M else app.vela.ui.map.SuggestDials.aroundM()
         /** Rows with nothing typed, the last being nearby places: the six a result list shows. */
         const val LANDING_ROWS = 6
     }
