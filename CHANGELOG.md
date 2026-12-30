@@ -1,5 +1,12 @@
 # Release history
 
+## 1.0.1 · December 29, 2026
+
+[Download Orestro-Maps-1.0.1.apk](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v1.0.1/Orestro-Maps-1.0.1.apk) · [Complete source](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v1.0.1/Orestro-Maps-1.0.1-source.zip)
+
+- Fixed a white or dark strip that appeared behind Overview, Reviews and Photos when you scrolled down a place card.
+- Reviews and photos now scroll clear of the rounded tabs, even with larger text.
+
 ## 1.0.0 · December 29, 2026
 
 [Download Orestro-Maps-1.0.0.apk](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v1.0.0/Orestro-Maps-1.0.0.apk) · [Complete source](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v1.0.0/Orestro-Maps-1.0.0-source.zip)

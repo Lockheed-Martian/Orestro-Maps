@@ -220,7 +220,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.graphics.toArgb
@@ -231,6 +234,8 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.IntOffset
@@ -656,6 +661,15 @@ fun PlaceSheet(
             bodyScroll.animateScrollTo(bodyScroll.maxValue)
         }
     }
+    // Keep the handoff at the top edge atomic. A crossfade shows two pills during a slow drag.
+    val rowAtTop by remember(place.id) { derivedStateOf { tabRowY <= bodyY } }
+    val pinTabs = extrasComposed && !minimizedState.value && !bodySkeleton &&
+        !reviewsEngaged.value && tabKeys.size > 1 && tabsPx > 0 && rowAtTop
+    // The measured row includes its leading gap. Reuse that space below the pinned row
+    // so the card glass remains visible around the pill, even with large text.
+    val bodyClip = remember(pinTabs, tabsPx) {
+        if (pinTabs) Modifier.clip(PlaceBodyViewport(tabsPx)) else Modifier
+    }
     app.vela.ui.theme.AtlasGlassCard(
         modifier.mapCardBounds()
             .layout { measurable, constraints ->
@@ -703,6 +717,7 @@ fun PlaceSheet(
                 Modifier
                     .padding(bottom = if (minimizedState.value || singleDetent) 0.dp else PLACE_BOTTOM_INSET_DP.dp)
                     .nestedScroll(dismissConn)
+                    .then(bodyClip)
                     .verticalScroll(bodyScroll)
                     // Minimized, the skeleton fits inside the floor height, so the scrollable
                     // above has no range and never engages a drag - nothing reached dismissConn
@@ -1368,12 +1383,7 @@ fun PlaceSheet(
             }
             }
             }
-            // Pinned copy of the tab row once the in-flow one scrolls under the top edge.
-            androidx.compose.animation.AnimatedVisibility(
-                visible = extrasComposed && !minimizedState.value && !reviewsEngaged.value && tabKeys.size > 1 && tabRowY < bodyY,
-                enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(120)),
-                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
-            ) {
+            if (pinTabs) {
                 PlaceTabRow(
                     tabKeys, tabKeys.indexOf(placeTab).takeIf { it >= 0 } ?: 0, menuTabNameOf(place), ink, tabScroll,
                     onSelect = { k ->
@@ -1381,7 +1391,7 @@ fun PlaceSheet(
                         val delta = tabRowY - bodyY
                         tabScope.launch { bodyScroll.scrollBy(delta) }
                     },
-                    modifier = Modifier.background(MaterialTheme.colorScheme.surface).padding(horizontal = 20.dp),
+                    modifier = Modifier.padding(horizontal = 20.dp),
                 )
             }
             }
@@ -3879,7 +3889,7 @@ private fun PlaceTabs(
     val selected = tabs.indexOf(selectedKey).takeIf { it >= 0 } ?: 0
 
     Column {
-        Box(Modifier.onSizeChanged { onTabHeight(it.height) }.padding(top = 12.dp)) {
+        Box(Modifier.onSizeChanged { onTabHeight(it.height) }.padding(top = PlaceTabGap)) {
             if (!panelEngaged && tabs.size > 1) {
                 PlaceTabRow(
                     tabs, selected, menuTabName, ink, tabScroll, onSelect = onSelect,
@@ -3887,7 +3897,7 @@ private fun PlaceTabs(
                 )
             }
         }
-        Column(Modifier.padding(top = 10.dp)) {
+        Column(Modifier.padding(top = PlaceTabGap)) {
             when (tabs[selected]) {
                 "Overview" -> {
                     overview()
@@ -4966,6 +4976,14 @@ internal fun TrafficOnTapRow(onClick: () -> Unit, ink: Color, modifier: Modifier
 /** Google's own name for the menu photo category, reused as the Menu tab title. */
 private fun menuTabNameOf(place: Place): String? =
     place.photoCategories.firstOrNull { cat -> cat != null && MENU_TAB_WORDS.any { cat.lowercase().contains(it) } }
+
+private val PlaceTabGap = 12.dp
+
+/** Clip the scrolling layer, including hit testing, without painting over the card's glass. */
+internal class PlaceBodyViewport(private val insetPx: Int) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) =
+        Outline.Rectangle(Rect(0f, insetPx.toFloat().coerceAtMost(size.height), size.width, size.height))
+}
 
 /** Interpolate between measured edges so a long label can widen the pill as it moves. */
 internal fun placeTabEdge(edges: IntArray, position: Float): Int {

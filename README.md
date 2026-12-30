@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22org.atlasmap.android%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FLockheed-Martian%2FOrestro-Maps%22%2C%22author%22%3A%22Lockheed-Martian%22%2C%22name%22%3A%22Orestro%20Maps%22%7D"><img src="docs/badge_obtainium.png" width="190" alt="Get Orestro Maps on Obtainium"></a>
   <br>
-  <strong><a href="https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v1.0.0/Orestro-Maps-1.0.0.apk">Download the 1.0.0 APK</a></strong> · <a href="https://github.com/Lockheed-Martian/Orestro-Maps/releases/tag/v1.0.0">Release notes</a> · <a href="docs/BUILDING.md">Build from source</a>
+  <strong><a href="https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v1.0.1/Orestro-Maps-1.0.1.apk">Download the 1.0.1 APK</a></strong> · <a href="https://github.com/Lockheed-Martian/Orestro-Maps/releases/tag/v1.0.1">Release notes</a> · <a href="docs/BUILDING.md">Build from source</a>
 </p>
 
 <p align="center">
@@ -20,7 +20,11 @@
   <img src="docs/screenshots/1.0.0/phone-guidance.webp" width="30%" alt="Turn-by-turn guidance on Sansome Street with a right turn ahead onto Clay Street">
 </p>
 
-## What’s new in 1.0.0
+## What’s new in 1.0.1
+
+Scroll through a place’s reviews and **Overview**, **Reviews** and **Photos** stay pinned at the top of the card. The solid strip behind the tabs is gone in both light and dark mode.
+
+## Exploring the map
 
 Zoom in on an intersection and the traffic lines stay sharp. The glass controls update as you move the map. Tap **3D** on the [street map](docs/screenshots/1.0.0/phone-map.webp) to see raised buildings in areas with height data.
 
@@ -54,7 +58,7 @@ If your browser doesn’t open Obtainium, tap **Add** in Obtainium and paste `ht
 
 ### Direct APK download
 
-1. On a device running **Android 8.0 or later**, download [Orestro-Maps-1.0.0.apk](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v1.0.0/Orestro-Maps-1.0.0.apk). You can verify the file against [SHA256SUMS.txt](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v1.0.0/SHA256SUMS.txt).
+1. On a device running **Android 8.0 or later**, download [Orestro-Maps-1.0.1.apk](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v1.0.1/Orestro-Maps-1.0.1.apk). You can verify the file against [SHA256SUMS.txt](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v1.0.1/SHA256SUMS.txt).
 2. Open the file. If Android asks, allow your browser or file manager to install this app. You can turn that permission off afterward.
 3. Choose **Install** or **Update**. On the first launch, choose which online services you want to use.
 

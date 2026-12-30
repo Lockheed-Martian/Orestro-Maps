@@ -1,10 +1,10 @@
-# Building Orestro Maps 1.0.0
+# Building Orestro Maps 1.0.1
 
 Use JDK 17 and an Android SDK with Platform 37 and Build Tools 37.0.0. Set `JAVA_HOME` and `ANDROID_HOME` for your machine. The wrapper downloads Gradle 9.8.0. The first build needs a network connection for Gradle and Maven dependencies.
 
 ## Start with the source archive
 
-The [complete source archive](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v1.0.0/Orestro-Maps-1.0.0-source.zip) includes six prebuilt Vela dependencies. Unzip `Orestro-Maps-1.0.0-source.zip`, open the `Orestro-Maps-1.0.0` directory and run `shasum -a 256 -c gradle/vela-inputs.sha256`. GitHub’s automatic source archives omit those binaries.
+The [complete source archive](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v1.0.1/Orestro-Maps-1.0.1-source.zip) includes six prebuilt Vela dependencies. Unzip `Orestro-Maps-1.0.1-source.zip`, open the `Orestro-Maps-1.0.1` directory and run `shasum -a 256 -c gradle/vela-inputs.sha256`. GitHub’s automatic source archives omit those binaries.
 
 ## Start with Git
 
@@ -28,14 +28,14 @@ shasum -a 256 -c gradle/vela-inputs.sha256
 
 ```sh
 ./gradlew :app:assembleRelease :app:testDebugUnitTest :core:testDebugUnitTest
-cp app/build/outputs/apk/release/app-release.apk Orestro-Maps-1.0.0.apk
+cp app/build/outputs/apk/release/app-release.apk Orestro-Maps-1.0.1.apk
 ```
 
-The [Gradle properties](../gradle.properties) set the application ID to `org.atlasmap.android`, version name to `1.0.0` and version code to `16`. The minimum Android version is 8.0 (API 26). For Windows, use `gradlew.bat` and the complete source archive.
+The [Gradle properties](../gradle.properties) set the application ID to `org.atlasmap.android`, version name to `1.0.1` and version code to `17`. The minimum Android version is 8.0 (API 26). For Windows, use `gradlew.bat` and the complete source archive.
 
 ## Signing and updates
 
-The 1.0.0 APK uses the same Android development certificate as 0.6.3 and 1.0.0 Beta 1. Keep that in mind if you plan to distribute a separate build. A local build uses your own development key by default. To sign your own release, the Gradle configuration reads `VELA_KEYSTORE_PATH`, `VELA_KEYSTORE_PASSWORD` and `VELA_KEY_ALIAS`. Keep these out of Git.
+The 1.0.1 APK uses the same Android development certificate as 1.0.0, 1.0.0 Beta 1 and 0.6.3. Keep that in mind if you plan to distribute a separate build. A local build uses your own development key by default. To sign your own release, the Gradle configuration reads `VELA_KEYSTORE_PATH`, `VELA_KEYSTORE_PASSWORD` and `VELA_KEY_ALIAS`. Keep these out of Git.
 
 Android requires matching signatures for updates. A build you sign yourself can’t replace the GitHub APK in place. To install your copy alongside it, pass a different application ID, for example `./gradlew :app:assembleRelease -PappId=org.example.orestromaps`.
 
