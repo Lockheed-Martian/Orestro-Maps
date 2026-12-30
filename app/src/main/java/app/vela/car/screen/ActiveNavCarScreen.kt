@@ -5,6 +5,7 @@ import androidx.car.app.CarContext
 import androidx.car.app.Screen
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
+import androidx.car.app.model.CarColor
 import androidx.car.app.model.Template
 import androidx.car.app.navigation.NavigationManager
 import androidx.car.app.navigation.NavigationManagerCallback
@@ -343,7 +344,7 @@ class ActiveNavCarScreen(carContext: CarContext, private val deps: CarDeps) :
         strip.addAction(
             Action.Builder()
                 .setTitle(carContext.appString(app.vela.R.string.nav_done))
-                .setFlags(Action.FLAG_PRIMARY)
+                .primaryBlue(carContext.carAppApiLevel)
                 .setOnClickListener { finishArrival() }
                 .build(),
         )
@@ -397,7 +398,10 @@ class ActiveNavCarScreen(carContext: CarContext, private val deps: CarDeps) :
     private fun carIcon(iconRes: Int): androidx.car.app.model.CarIcon =
         androidx.car.app.model.CarIcon.Builder(
             androidx.core.graphics.drawable.IconCompat.createWithResource(carContext, iconRes),
-        ).build()
+        ).apply {
+            // Signal End without marking it primary, which duplicates the host's compact End action.
+            if (iconRes == app.vela.R.drawable.ic_car_close) setTint(CarColor.RED)
+        }.build()
 
     private fun carAction(iconRes: Int, onClick: () -> Unit): Action =
         Action.Builder().setIcon(carIcon(iconRes)).setOnClickListener(onClick).build()

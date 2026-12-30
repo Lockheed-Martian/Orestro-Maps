@@ -3,6 +3,8 @@ package app.vela.ui.settings
 import app.vela.ui.icons.SymOutlined
 import app.vela.ui.icons.Sym
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -307,20 +309,25 @@ private fun HubRow(
 ) {
     Row(
         modifier.fillMaxWidth().dpadHighlight(DpadShape(14.dp)).dpadClickable(onClick = onClick)
-            .heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+            .heightIn(min = 62.dp).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(34.dp).background(iconColor, DpadShape(10.dp)), contentAlignment = Alignment.Center) {
+        val tile = remember(iconColor) {
+            Brush.verticalGradient(listOf(lerp(iconColor, Color.White, .13f), iconColor,
+                lerp(iconColor, Color.Black, .07f)))
+        }
+        Box(Modifier.size(34.dp).background(tile, DpadShape(10.dp)), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(22.dp), tint = iconTint)
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Normal)
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Icon(Sym.ChevronRight, null, Modifier.padding(start = 8.dp).size(18.dp)
             .rotate(if (LocalLayoutDirection.current == LayoutDirection.Rtl) 180f else 0f),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            tint = if (app.vela.ui.theme.LocalAtlasHighContrast.current) MaterialTheme.colorScheme.onSurfaceVariant
+                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .68f))
     }
 }
 

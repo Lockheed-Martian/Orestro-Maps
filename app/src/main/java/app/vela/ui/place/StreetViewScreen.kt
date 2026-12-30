@@ -22,12 +22,15 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -350,12 +353,17 @@ fun StreetViewScreen(
                 else base
                 withYear.replace(' ', '\u00A0')
             }
+            val bottomSafe = if (full) Modifier.navigationBarsPadding() else Modifier
             Text(
                 text = listOfNotNull(label?.takeIf { it.isNotBlank() }, date, copy).joinToString("  ·  "),
-                color = Color.White.copy(alpha = 0.85f),
+                color = Color.White,
+                style = MaterialTheme.typography.bodySmall,
                 // End-cap so a long attribution wraps on the left rather than running under the
                 // bottom-right time-machine chip (user 2026-07-15: they collided).
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 20.dp, end = 84.dp),
+                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                    .background(Brush.verticalGradient(
+                        0f to Color.Transparent, .48f to Color(0xA6000000), 1f to Color(0xCC000000),
+                    )).then(bottomSafe).padding(start = 16.dp, top = 32.dp, bottom = 14.dp, end = 84.dp),
             )
 
             // Time machine: a chip bottom-right when the spot has more than one capture. Tapping it
@@ -367,7 +375,7 @@ fun StreetViewScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     // Raised clear of the attribution row so the chip and its expanded date list
                     // never sit on top of the copyright text (user 2026-07-15).
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 56.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd).then(bottomSafe).padding(end = 16.dp, bottom = 56.dp),
                 ) {
                     if (open) {
                         // Cap the date list to the pane's own height minus room for the toggle,
@@ -437,11 +445,11 @@ fun StreetViewScreen(
             Surface(
                 onClick = onClose,
                 shape = CircleShape,
-                color = Color.Black.copy(alpha = 0.45f),
+                color = Color.Black.copy(alpha = 0.61f),
                 modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(12.dp)
                     .focusRequester(rClose)
                     .onKeyEvent { ringKey(it, if (hasTime) rTime else rFull, rFull) }
-                    .dpadHighlight(CircleShape).size(44.dp),
+                    .dpadHighlight(CircleShape).size(48.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(Sym.Close, contentDescription = stringResource(R.string.place_close), tint = Color.White)
@@ -452,11 +460,11 @@ fun StreetViewScreen(
             Surface(
                 onClick = { full = !full },
                 shape = CircleShape,
-                color = Color.Black.copy(alpha = 0.45f),
+                color = Color.Black.copy(alpha = 0.61f),
                 modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp)
                     .focusRequester(rFull)
                     .onKeyEvent { ringKey(it, rClose, if (hasTime) rTime else rPano) }
-                    .dpadHighlight(CircleShape).size(44.dp),
+                    .dpadHighlight(CircleShape).size(48.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(

@@ -21,6 +21,8 @@ internal data class SearchGates(
     val resultsShown: Boolean,
     /** The results sheet is collapsed to its bottom bar (the chrome lifts above it). */
     val resultsMinimized: Boolean,
+    /** A pan in a minimized place search can repeat the same query around the new camera. */
+    val areaSearchVisible: Boolean,
     /** A panel owns the map, so the D-pad crosshair target unmounts (never while picking on the map). */
     val mapTargetHidden: Boolean,
     /** Browse tools belong to the map across every sheet detent, including place and route previews. */
@@ -51,12 +53,13 @@ internal data class SearchGates(
             searchExpanded: Boolean,
             searchFocused: Boolean,
             driving: Boolean = app.vela.ui.DrivingMode.on.value,
+            listsOpen: Boolean = false,
         ): SearchGates {
             val picking = s.pickingOrigin || s.pickingDest || s.pickingStop
             // Tied to LIVE focus as well as the armed flag: a focused field always shows its overlay
             // (re-tapping a focused field fires no focus change, so the flag alone could strand it).
-            val searchOpen = searchExpanded || searchFocused || picking
-            val pickingResults = picking && s.results.isNotEmpty() && !searchFocused && s.query.isNotBlank()
+            val searchOpen = listsOpen || searchExpanded || searchFocused || picking
+            val pickingResults = picking && !listsOpen && s.results.isNotEmpty() && !searchFocused && s.query.isNotBlank()
             val resultsOwn = s.results.isNotEmpty() && (s.selected == null || pickingResults) && (!searchOpen || pickingResults)
             val streetViewUp = s.streetView != null || s.streetViewLoading
             val bottomFree = !s.navigating && !searchOpen && !s.areaPicking && s.drawing == null &&
@@ -72,9 +75,11 @@ internal data class SearchGates(
                 pickingResults = pickingResults,
                 resultsShown = resultsOwn && !s.resultsCollapsed && !streetViewUp,
                 resultsMinimized = resultsOwn && s.resultsCollapsed,
+                areaSearchVisible = bottomFree && s.resultsCollapsed && s.showSearchThisArea &&
+                    s.pickOnMap == null && !s.replaying && !s.arrived && s.canSearchThisArea,
                 mapTargetHidden = s.pickOnMap == null && (
                     searchOpen || s.selected != null || s.directionsOpen || s.showSteps || s.arrived ||
-                        (s.results.isNotEmpty() && !s.resultsCollapsed && s.selected == null)
+                        (s.results.isNotEmpty() && !s.resultsCollapsed)
                     ),
                 mapControls = !s.navigating && !s.arrived && !s.replaying && !s.areaPicking &&
                     s.pickOnMap == null && s.transitNav == null && !s.showSteps && !s.editingStops &&

@@ -8,7 +8,7 @@ import android.text.Spanned
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.CarIcon
-import androidx.car.app.model.CarText
+import androidx.car.app.model.CarColor
 import androidx.car.app.model.DistanceSpan
 import androidx.car.app.model.DurationSpan
 import androidx.car.app.model.ItemList
@@ -100,6 +100,7 @@ class RoutePreviewCarScreen(
         builder.setNavigateAction(
             Action.Builder()
                 .setTitle(carContext.appString(app.vela.R.string.car_go))
+                .setBackgroundColor(CarColor.GREEN)
                 .setOnClickListener { startNav() }
                 .build(),
         )
@@ -126,7 +127,6 @@ class RoutePreviewCarScreen(
         // Whole minutes, rounded as the phone and the map's time bubbles round them: the host
         // drops the seconds, and showed 28 min in the row beside a 29 min bubble.
         val secs = Math.round((r.durationInTrafficSeconds ?: r.durationSeconds) / 60.0) * 60L
-        val title = r.summary?.takeIf { it.isNotBlank() } ?: destName
         // The RoutePreviewNavigationTemplate REQUIRES every route row to carry a DurationSpan or
         // DistanceSpan on its title/texts (else "All rows must have either a distance or duration
         // span attached" — a hard crash). Attach both: a DurationSpan and a DistanceSpan, each
@@ -138,8 +138,8 @@ class RoutePreviewCarScreen(
             text.length - 1, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE,
         )
         return Row.Builder()
-            .setTitle(CarText.create(title))
-            .addText(text)
+            .setTitle(text)
+            .apply { routeDetail(r.summary, address, destName)?.let { addText(it) } }
             .build()
     }
 

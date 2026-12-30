@@ -14,11 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -172,15 +170,14 @@ fun DriveOptions(onSettings: () -> Unit, modifier: Modifier = Modifier, interact
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .dpadHighlight(RoundedCornerShape(12.dp))
-                .clip(RoundedCornerShape(12.dp))
+                .dpadHighlight(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(18.dp))
                 .clickable(enabled = interactive, role = Role.Button) { DriveOptionsOpen.expanded.value = !open }
                 .heightIn(min = 54.dp)
-                .padding(top = 10.dp, bottom = 10.dp, end = 12.dp),
+                .padding(horizontal = 8.dp, vertical = 10.dp),
         ) {
             // Match the leading column and title baseline of NavStopsRow above.
-            Icon(Sym.Tune, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(14.dp))
+            StepActionIcon(Sym.Tune)
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.drive_options_title), style = MaterialTheme.typography.titleSmall, color = ink)
                 if (!open && summary.isNotEmpty()) {
@@ -203,7 +200,7 @@ fun DriveOptions(onSettings: () -> Unit, modifier: Modifier = Modifier, interact
             onCameras = { if (avoid(DriveAvoid.CAMERAS, it)) cameras = it },
             onVolume = { volume = it },
         )
-        HorizontalDivider(thickness = .5.dp, color = dim.copy(alpha = .3f))
+        StepDivider(dim)
     }
 }
 
@@ -227,7 +224,7 @@ private fun DriveOptionsBody(
     onVolume: (Float) -> Unit,
 ) {
     val remembered = DriveRemember.on.value
-    Column(Modifier.fillMaxWidth().padding(bottom = 4.dp, end = 12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 4.dp, start = 8.dp, end = 8.dp)) {
         app.vela.ui.place.AvoidChipsRow(
             tolls, highways, ferries, cameras,
             onTolls, onHighways, onFerries, onCameras,
@@ -260,8 +257,7 @@ private fun DriveOptionsBody(
                 }
                 .heightIn(min = 48.dp).padding(vertical = 10.dp),
         ) {
-            Icon(Sym.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(14.dp))
+            StepActionIcon(Sym.Settings)
             Text(stringResource(R.string.settings_title), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = ink)
             Icon(Sym.ChevronRight, null, Modifier.size(18.dp)
                 .rotate(if (LocalLayoutDirection.current == LayoutDirection.Rtl) 180f else 0f), tint = dim)

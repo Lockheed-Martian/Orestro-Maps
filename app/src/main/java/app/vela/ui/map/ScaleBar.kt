@@ -1,7 +1,10 @@
 package app.vela.ui.map
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -13,22 +16,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
 import app.vela.ui.Units
 
-/**
- * A Google-style map scale bar: an open-topped bracket (⊔) sized to a round
- * distance, with the distance label above it. Honors the [Units] metric/
- * imperial preference and reads the live meters-per-pixel from the map.
- *
- * Drawn twice (a 1px offset shadow under the ink) so it stays legible over
- * both light and dark tiles.
- */
+/** Keep the scale legible over place labels without changing the measured span. */
 @Composable
 fun ScaleBar(
     metersPerPixel: Double,
@@ -36,7 +30,6 @@ fun ScaleBar(
     modifier: Modifier = Modifier,
 ) {
     if (metersPerPixel <= 0.0 || metersPerPixel.isNaN() || metersPerPixel.isInfinite()) return
-    val density = LocalDensity.current
     val imperial = Units.imperial.value
     // MapLibre's meters per pixel are per density-independent pixel, so the bar is sized in dp.
     // Sized in physical pixels its label was too large by the screen's density: a bar marked
@@ -46,35 +39,27 @@ fun ScaleBar(
     }
     val barDp = (meters / metersPerPixel).toFloat().dp
     val ink = if (dark) Color(0xFFE8EAED) else Color(0xFF3C4043)
-    val shadow = if (dark) Color(0xB3000000) else Color(0x80FFFFFF)
-
-    Column(modifier, horizontalAlignment = Alignment.Start) {
-        Text(
-            text = label,
-            color = ink,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.width(barDp).padding(bottom = 1.dp),
-        )
-        Canvas(Modifier.width(barDp).height(7.dp)) {
-            val sw = with(density) { 2.dp.toPx() }
-            drawBracket(shadow, sw, 0.8f, 0.8f)
-            drawBracket(ink, sw, 0f, 0f)
-        }
+    val backing = if (dark) Color(0xEB1C1C1E) else Color(0xEBFFFFFF)
+    Row(
+        modifier.background(backing, RoundedCornerShape(7.dp)).padding(horizontal = 6.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Canvas(Modifier.width(barDp).height(7.dp)) { drawScale(ink) }
+        Text(label, color = ink, fontSize = 11.sp, lineHeight = 14.sp,
+            fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
-/** Bottom rule with up-ticks at both ends, offset by ([dx],[dy]) for the shadow pass. */
-private fun DrawScope.drawBracket(color: Color, sw: Float, dx: Float, dy: Float) {
-    val w = size.width
-    val yb = size.height - sw / 2f + dy
-    val yt = sw / 2f + dy
-    val xl = sw / 2f + dx
-    val xr = w - sw / 2f + dx
-    drawLine(color, Offset(xl, yb), Offset(xr, yb), sw, StrokeCap.Round) // baseline
-    drawLine(color, Offset(xl, yb), Offset(xl, yt), sw, StrokeCap.Round) // left tick
-    drawLine(color, Offset(xr, yb), Offset(xr, yt), sw, StrokeCap.Round) // right tick
+/** End marks span the exact ground distance. The midpoint splits it into halves. */
+private fun DrawScope.drawScale(ink: Color) {
+    val stroke = 1.5.dp.toPx()
+    val inset = stroke / 2
+    drawLine(ink, Offset(inset, center.y), Offset(size.width - inset, center.y), stroke)
+    for (x in listOf(inset, center.x, size.width - inset)) {
+        val y = if (x == center.x) 2.dp.toPx() else inset
+        drawLine(ink, Offset(x, y), Offset(x, size.height - y), stroke, StrokeCap.Round)
+    }
 }
 
 /** The widest the bar may be, in dp. */

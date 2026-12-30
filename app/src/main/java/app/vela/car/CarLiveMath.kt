@@ -39,16 +39,11 @@ internal data class CarCam(
 
 /** The live car map's arithmetic, free of Android and MapLibre so it can be tested on the JVM. */
 internal object CarLiveMath {
-    /** How much the car's arrow is squashed on the screen's vertical at [tiltDeg], so it lies on
-     *  the tilted road: the cosine, as the phone's follow overlay squashes it, never under a fifth. */
-    fun puckSquash(tiltDeg: Double): Double = kotlin.math.cos(Math.toRadians(tiltDeg)).coerceIn(0.2, 1.0)
-
-    /** The turn to draw the arrow at, degrees clockwise from up, before a squash of [squash] on the
-     *  screen's vertical, so that once squashed it points along [turnDeg]. */
-    fun turnBeforeSquash(turnDeg: Double, squash: Double): Double {
-        val a = Math.toRadians(turnDeg)
-        return Math.toDegrees(kotlin.math.atan2(squash * kotlin.math.sin(a), kotlin.math.cos(a)))
-    }
+    /** Clockwise from screen up. At less than two pixels of separation projection noise
+     *  can dominate the angle, so use the heading relative to the camera instead. */
+    fun screenHeading(dx: Float, dy: Float, fallback: Double): Double =
+        if (dx * dx + dy * dy >= 4f) Math.toDegrees(kotlin.math.atan2(dx.toDouble(), -dy.toDouble()))
+        else fallback
 
     /**
      * The part of a [w] by [h] surface the corner pieces go in (the speed badge and sign, the road

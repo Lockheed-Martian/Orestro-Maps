@@ -16,7 +16,10 @@ import app.vela.ui.theme.AtlasGlass
 import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.layout.imePadding
 import app.vela.ui.theme.AtlasGlassCard
-import androidx.compose.ui.draw.shadow
+import app.vela.ui.theme.atlasPanelShadow
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.border
 import androidx.compose.ui.semantics.semantics
@@ -234,8 +237,7 @@ fun ManeuverBanner(
     androidx.compose.runtime.CompositionLocalProvider(
         LocalDensity provides androidx.compose.ui.unit.Density(baseDensity.density, baseDensity.fontScale * fit.floatValue),
     ) {
-    // Main card + detached "then" strip share the caller's slot, so measured
-    // offsets below (compass, chips) stay right.
+    val bannerShape = RoundedCornerShape(if (compact) 22.dp else 26.dp)
     Column(
         modifier.onSizeChanged { s ->
             if (s.height > capPx && fit.floatValue > fitFloor + 0.001f) {
@@ -275,7 +277,7 @@ fun ManeuverBanner(
             // (via the clickable below while previewing). Placed BEFORE the clickable so key
             // events bubbling up from its focus target reach this handler; the extra
             // focusable() only exists when the clickable isn't there (one focus stop always).
-            .dpadHighlight(RoundedCornerShape(12.dp))
+            .dpadHighlight(bannerShape)
             .onKeyEvent { ev ->
                 val previewKey = ev.key == Key.DirectionLeft || ev.key == Key.DirectionRight
                 when {
@@ -289,8 +291,8 @@ fun ManeuverBanner(
                 // The gray says it is a preview, as on Google's card; a screen reader hears it.
                 if (previewing) Modifier.semantics { stateDescription = previewSaid }.clickable(onClick = onExitPreview) else Modifier.focusable(),
             ),
-        shape = RoundedCornerShape(if (compact) 22.dp else 28.dp),
-        border = BorderStroke(0.7.dp, content.copy(alpha = 0.12f)),
+        shape = bannerShape,
+        border = BorderStroke(0.5.dp, content.copy(alpha = 0.16f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
         colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
     ) {
@@ -390,20 +392,19 @@ fun ManeuverBanner(
                             rerouting -> stringResource(R.string.nav_rerouting)
                             else -> formatDistance(distanceMeters)
                         }
-                        // At a glance the distance sits above the road, a size under it and in
-                        // the regular weight, as on Google's card.
                         FitText(
                             distText,
                             style = MaterialTheme.typography.headlineMedium.copy(
-                                fontSize = if (compact) 23.sp else 30.sp,
-                                lineHeight = if (compact) 27.sp else 35.sp,
-                                letterSpacing = (-0.7).sp,
+                                fontSize = if (compact) 23.sp else 33.sp,
+                                lineHeight = if (compact) 27.sp else 37.sp,
+                                letterSpacing = (-0.8).sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFeatureSettings = "tnum",
                             ),
                             color = LocalContentColor.current,
                             modifier = Modifier.weight(1f),
                             resetKey = distText.length,
+                            compactUnits = !rerouting,
                         )
                         if (cur != null) {
                             Spacer(Modifier.width(8.dp))
@@ -447,11 +448,10 @@ fun ManeuverBanner(
                             overflow = TextOverflow.Ellipsis,
                         )
                         // Empty when the sign named only the route the chips already show.
-                        // Google's sizes: the road in medium, a sign's towns in the regular weight.
                         if (parts.main.isNotEmpty()) {
                             val mainStyle = MaterialTheme.typography.titleLarge.copy(
-                                fontSize = if (compact) 18.sp else 22.sp,
-                                lineHeight = if (compact) 22.sp else 27.sp,
+                                fontSize = if (compact) 18.sp else 21.sp,
+                                lineHeight = if (compact) 22.sp else 26.sp,
                                 letterSpacing = (-0.4).sp,
                                 fontWeight = if (parts.towns) FontWeight.Medium else FontWeight.SemiBold,
                             )
@@ -535,9 +535,11 @@ fun ManeuverBanner(
         }
         }
         if (thenShown && nextText != null && nextType != null) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).background(content.copy(alpha = 0.14f)))
+            androidx.compose.material3.HorizontalDivider(thickness = 0.5.dp, color = content.copy(alpha = 0.16f))
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (compact) 5.dp else 9.dp),
+                Modifier.fillMaxWidth()
+                    .background(content.copy(alpha = 0.055f))
+                    .padding(horizontal = if (compact) 12.dp else 20.dp, vertical = if (compact) 5.dp else 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(9.dp),
             ) {
@@ -705,17 +707,30 @@ private fun FitText(
     color: Color,
     modifier: Modifier = Modifier,
     resetKey: Any = fitShape(text), // what starts the fit over at full size
+    compactUnits: Boolean = false,
 ) {
-    val scaleState = remember(resetKey) { androidx.compose.runtime.mutableStateOf(1f) }
-    val scale = scaleState.value
+    val scaleState = remember(resetKey, style, LocalDensity.current.fontScale, LocalConfiguration.current.screenWidthDp) {
+        androidx.compose.runtime.mutableFloatStateOf(1f)
+    }
+    val scale = scaleState.floatValue
+    val styled = remember(text, compactUnits) {
+        buildAnnotatedString {
+            append(text)
+            // Keep the original localized value intact, including compound durations and RTL marks.
+            if (compactUnits && text.any { it.isDigit() }) {
+                val unit = SpanStyle(fontSize = 0.78.em, fontWeight = FontWeight.Medium)
+                for (match in unitLetters.findAll(text)) addStyle(unit, match.range.first, match.range.last + 1)
+            }
+        }
+    }
     Text(
-        text,
+        styled,
         style = style,
         color = color,
         maxLines = 1,
         softWrap = false,
         fontSize = style.fontSize * scale,
-        onTextLayout = { if (it.hasVisualOverflow && scaleState.value > 0.55f) scaleState.value *= 0.92f },
+        onTextLayout = { if (it.hasVisualOverflow && scale > 0.55f) scaleState.floatValue = (scale * 0.92f).coerceAtLeast(0.55f) },
         modifier = modifier,
     )
 }
@@ -724,24 +739,7 @@ private fun FitText(
  *  "900 ft · 20:46" another. A shrink-to-fit line starts over at full size when it changes. */
 internal fun fitShape(text: String): String = buildString(text.length) { text.forEach { append(if (it.isDigit()) '0' else it) } }
 
-/** [FitText] for the trip time: the numbers in semibold, the units in the regular weight. */
-@Composable
-private fun FitDuration(text: String, style: androidx.compose.ui.text.TextStyle, color: Color) {
-    val scaleState = remember(fitShape(text)) { androidx.compose.runtime.mutableStateOf(1f) }
-    val styled = remember(text) {
-        androidx.compose.ui.text.buildAnnotatedString {
-            text.forEach { ch ->
-                pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = if (ch.isDigit() || ch == '<') FontWeight.SemiBold else FontWeight.Normal))
-                append(ch); pop()
-            }
-        }
-    }
-    Text(
-        styled, style = style, color = color, maxLines = 1, softWrap = false,
-        fontSize = style.fontSize * scaleState.value,
-        onTextLayout = { if (it.hasVisualOverflow && scaleState.value > 0.55f) scaleState.value *= 0.92f },
-    )
-}
+private val unitLetters = Regex("""[\p{L}\p{M}]+""")
 
 @Composable
 private fun LaneGuide(hint: String, type: ManeuverType, on: Color = MaterialTheme.colorScheme.onPrimaryContainer) {
@@ -1176,7 +1174,7 @@ fun NavControls(
                         previewNaturalPx[0] = p.height.toFloat()
                         layout(p.width, h) { p.place(0, 0) }
                     }
-                    .padding(start = 20.dp, end = 8.dp, bottom = 8.dp),
+                    .padding(NavListInsets),
             ) { Column { preview() } }
         }
     }
@@ -1188,7 +1186,7 @@ fun NavBarButton(onClick: () -> Unit, filled: Boolean = false, end: Boolean = fa
     val bg = when {
         end -> app.vela.ui.theme.AtlasControls.end
         filled -> MaterialTheme.colorScheme.primary
-        else -> look.ink.copy(alpha = 0.10f)
+        else -> look.ink.copy(alpha = if (look.onDark) 0.16f else 0.09f)
     }
     val ink = when {
         end -> Color.White
@@ -1205,7 +1203,7 @@ fun NavBarButton(onClick: () -> Unit, filled: Boolean = false, end: Boolean = fa
 @Composable
 fun NavFab(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(
-        modifier.size(48.dp).shadow(3.dp, CircleShape).clip(CircleShape)
+        modifier.size(48.dp).atlasPanelShadow(CircleShape)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1217,7 +1215,7 @@ fun NavFab(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composa
 @Composable
 fun NavRecenterPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
-        modifier.shadow(3.dp, CircleShape).clip(CircleShape).dpadHighlight(CircleShape)
+        modifier.atlasPanelShadow(CircleShape).dpadHighlight(CircleShape)
             .clickable(role = Role.Button, onClick = onClick),
     ) {
         AtlasGlass(Modifier.matchParentSize(), shape = CircleShape) {}
@@ -1270,15 +1268,11 @@ fun NavBarTop(
     val look = navBarLook()
     val barInk = look.ink
     val barDim = look.dim
-    // No-traffic-signal ETA: Google's bar reads white-on-black here, not the
-    // sheet ink - the bar is a black pill in both themes (see NavControls).
     val etaColor = when (traffic) {
         null -> look.ink
         app.vela.core.model.TrafficGrade.HEAVY -> SheetPalette.statusRed(look.onDark)
         app.vela.core.model.TrafficGrade.MODERATE -> SheetPalette.statusAmber(look.onDark)
-        // Good-traffic green on the black pill: Google's vivid green, not the deep
-        // light-theme value. A themed light bar takes the deep one.
-        app.vela.core.model.TrafficGrade.LIGHT -> if (look.onDark) androidx.compose.ui.graphics.Color(0xFF4CAF50) else androidx.compose.ui.graphics.Color(0xFF188038)
+        app.vela.core.model.TrafficGrade.LIGHT -> SheetPalette.statusGreen(look.onDark)
     }
     val handleCd = stringResource(if (handleUp) R.string.nav_steps_handle_cd else R.string.steps_close_cd)
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1349,7 +1343,7 @@ fun NavBarTop(
                         Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        FitDuration(formatDuration(shownSeconds), style = MaterialTheme.typography.titleLarge, color = etaColor)
+                        FitText(formatDuration(shownSeconds), style = MaterialTheme.typography.titleLarge, color = etaColor, compactUnits = true)
                         FitText(bidiIsolate(formatDistance(shownMeters)) + " · " + bidiIsolate(arrival),
                             style = MaterialTheme.typography.bodyMedium, color = barDim)
                     }
@@ -1373,7 +1367,6 @@ fun NavBarTop(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            // Bigger driving targets (user 2026-07-11, car-screen use): 54dp buttons, 26dp glyphs.
             // Both can want this slot: the step-list button is asked for by "Prefer buttons over
             // swipes", and pause is the default. Someone who asked for buttons gets both rather
             // than a silent choice between them; the figures column shrinks to fit (FitText).
@@ -1412,8 +1405,9 @@ private fun NavFigure(value: String, label: String, ink: Color, secondary: Color
                 fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum",
             ),
             color = ink,
+            compactUnits = true,
         )
-        FitText(label, style = MaterialTheme.typography.labelMedium, color = secondary)
+        FitText(label, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium), color = secondary)
     }
 }
 

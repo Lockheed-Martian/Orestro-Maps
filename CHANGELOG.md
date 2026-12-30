@@ -1,5 +1,23 @@
 # Release history
 
+## 1.0.0 · December 29, 2026
+
+[Download Orestro-Maps-1.0.0.apk](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v1.0.0/Orestro-Maps-1.0.0.apk) · [Complete source](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v1.0.0/Orestro-Maps-1.0.0-source.zip)
+
+This stable release keeps the search providers, routing engine and offline maps from 0.6.3. If you have 0.6.3 or 1.0.0 Beta 1, open the APK and choose **Update**.
+
+- Locate stops a swipe or zoom that’s still coasting, so the map settles on your location.
+- Traffic lines stay sharp when you zoom in to individual streets and intersections.
+- Search this area appears after you move the map with an active search. On larger screens it sits between the menu and the map controls.
+- The place tab selection slides between Overview, Reviews and Photos. Blur and edge highlights update as you drag or zoom. All controls use the same map image. The map extends to the top edge without a gradient.
+- Android Auto gets clearer route previews, map markers and turn guidance. Colored icons distinguish home, work, saved places and driving settings. The car display controls the final layout.
+- Tap 3D to see raised buildings at neighborhood scale where the map has height data. Zoom in to see individual building sections.
+- Smaller, round place icons leave more of the map visible. Red pins still point to search results.
+- Open Your Lists from the bookmark button or the Library. Both keep you in the floating map panel. The map scale has its own background so you can read it over street names.
+- Place cards leave room for the action buttons as labels wrap. The photo strip and tabs now help determine where the card stops when you open it.
+- The route preview connects your stops with a dotted line. During guidance, the distance to the next turn stands out above the street name.
+- Layers has larger map previews. Settings uses more space between rows and a compact title that fades in as you scroll.
+
 ## 0.6.3 · December 29, 2026
 
 [Download Orestro-Maps-0.6.3.apk](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v0.6.3/Orestro-Maps-0.6.3.apk) · [Complete source](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v0.6.3/Orestro-Maps-0.6.3-source.zip)

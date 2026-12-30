@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.vela.core.model.LatLng
 import app.vela.core.model.distanceTo
 import app.vela.offline.OfflineMaps
+import app.vela.ui.trafficTileSet
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -334,10 +335,9 @@ private const val OSM_COVER_FRAC = 0.18f
 private const val B3D_TILT_ON = 20.0
 private const val B3D_TILT_OFF = 12.0
 private const val B3D_FADE_MS = 350L
-// The style light for extrusions. 0 draws every face in the palette color (no wall reads as a
-// wall); at 0.25 a roof stays within ~1% of the palette on the dark map and ~3% under it on the
-// light one, and walls facing away from the light draw up to 25% darker.
-private const val B3D_LIGHT = 0.25f
+// Stronger side lighting keeps the silhouette readable while streets show through towers.
+private const val B3D_LIGHT = 0.38f
+private const val B3D_OPACITY = 0.74f
 private const val NAV_OVL_FIRST_MS = 2500L // the first verdict of a drive, after the start cut has drawn
 private const val NAV_OVL_TICK_MS = 4000L // then how often the drive asks (a no-op inside one cell)
 
@@ -1161,7 +1161,7 @@ fun VelaMapView(
     val ovlProbeStat = remember { longArrayOf(0L, 0L, 0L) } // probes, their main-thread ms, the longest: per second, for the VelaFps line
     val tilted3d = remember { mutableStateOf(false) } // camera tilted enough for 3D buildings (hysteresis)
     val b3dStyle = remember { arrayOfNulls<Style>(1) } // the style whose building-3d layer is visible (raised or at opacity 0)
-    val b3dRaised = remember { booleanArrayOf(false) } // ... and drawn, at opacity 1
+    val b3dRaised = remember { booleanArrayOf(false) } // ... and drawing above the street layer
     val houseNumberBox = remember { arrayOfNulls<Any>(2) } // [style it was applied to, the box], see restrictHouseNumbers
     val navFollowingHolder = rememberUpdatedState(navFollowing)
     // Settings > Map "Keep north up" (NorthLock): no rotation gesture, every drive north-up, and a
@@ -1259,6 +1259,7 @@ fun VelaMapView(
     // The camera move that closes a zoom gesture (MapZoomGestures) is on its way: it is the user's,
     // though made through the camera API. Cleared at the next camera idle.
     val zoomSettling = remember { booleanArrayOf(false) }
+    val gestureController = remember { arrayOfNulls<MapZoomGestures>(1) }
     val navUserZoom = remember { doubleArrayOf(Double.NaN) }  // manual nav zoom override (NaN = auto)
     val camState = remember { doubleArrayOf(Double.NaN, 0.0, 0.0, 0.0) } // eased follow-camera [lat,lng,bearing,zoom]; lat NaN = needs re-seed
     val routeColorHolder = rememberUpdatedState(routeColor)
@@ -1307,6 +1308,7 @@ fun VelaMapView(
     val overviewTickSeen = remember { intArrayOf(0) }
     LaunchedEffect(navRecenterTick) {
         if (navRecenterTick > 0) {
+            gestureController[0]?.cancelMomentum()
             overviewLive[0] = false
             navUserZoom[0] = Double.NaN
             navUserTilt[0] = Double.NaN
@@ -1452,6 +1454,7 @@ fun VelaMapView(
                 override fun onSettle() { zoomSettling[0] = true }
             }
             val zoomGestures = if (smoothZoom) MapZoomGestures(map, mapView, zoomHooks) else null
+            gestureController[0] = zoomGestures
             val scaleListener = if (smoothZoom) null else object : MapLibreMap.OnScaleListener {
                 override fun onScaleBegin(detector: StandardScaleGestureDetector) = zoomHooks.onZoomBegin()
                 override fun onScale(detector: StandardScaleGestureDetector) = zoomHooks.onZoom()
@@ -1494,6 +1497,7 @@ fun VelaMapView(
             }
             onDispose {
                 mapView.setOnTouchListener(null)
+                gestureController[0] = null
                 zoomGestures?.release()
                 scaleListener?.let { map.removeOnScaleListener(it) }
                 // The switch can flip in mid-zoom, and the end of that zoom is never told.
@@ -2932,7 +2936,7 @@ fun VelaMapView(
         }
     }
 
-    // "3D buildings" setting → the basemap's building-3d fill-extrusion layer (z16+).
+    // "3D buildings" setting → the basemap's building-3d fill-extrusion layer (z14+).
     // Extrusion is the most fragment-expensive thing the map draws, so this is the direct
     // lever for zoomed-in pan stutter on weaker GPUs. applyLight/applyDark color the layer
     // but never touch visibility, so this effect owns it (re-applied on style reload too).
@@ -2960,7 +2964,7 @@ fun VelaMapView(
             val inStyle = b3dStyle[0] === style // visible on this style, drawn or at opacity 0
             when {
                 buildings3d -> {
-                    l.setProperties(PropertyFactory.visibility(Property.VISIBLE), PropertyFactory.fillExtrusionOpacity(1f))
+                    l.setProperties(PropertyFactory.visibility(Property.VISIBLE), PropertyFactory.fillExtrusionOpacity(B3D_OPACITY))
                     b3dStyle[0] = style; b3dRaised[0] = true
                 }
                 // Flat again: a paint change, and the next tilt is one too.
@@ -6162,6 +6166,7 @@ fun VelaMapView(
             // route/markers would otherwise hold the camera. Force a move to the user, once per tap.
             recenterTick != lastRecenterTick -> {
                 lastRecenterTick = recenterTick
+                gestureController[0]?.cancelMomentum()
                 val t = myLocation ?: cameraTarget
                 if (t != null) {
                     lastCameraTarget = t
@@ -6592,14 +6597,7 @@ fun VelaMapView(
 /** [painted] is whether the style that loaded is painted as the Vela look (the look, or the
  *  Liberty asset standing in for one offline). */
 private fun ensureLayers(style: Style, painted: Boolean) {
-    // Kill the style light: MapLibre lights fill-extrusion faces toward white (default
-    // intensity 0.5), so at z16+ the building-3d tops rendered ~40% brighter than the
-    // palette (#1c3b69 became #2e5590) while Google keeps buildings the SAME color at
-    // every zoom (pixel-proven side by side, user 2026-07-11). Intensity 0 makes the
-    // extrusion render its set color verbatim; the vertical-gradient flags on the
-    // building-3d layers (applyLight/applyDark) kill the remaining side shading.
-    // Since 2026-09-30 the intensity is B3D_LIGHT, not 0: low enough that roofs keep the palette
-    // color, high enough that walls shade (user: "no shading", every tower one flat blob).
+    // Keep roof colors close to the selected palette and shade walls by orientation.
     runCatching { style.light?.setIntensity(B3D_LIGHT) }
     // FLAT vegetation, like Google (user 2026-07-11). Two parts. (1) Liberty's wetland +
     // pedestrian-plaza layers ship with a fill-PATTERN (fern hatch / dots), and setting
@@ -9023,12 +9021,13 @@ private fun ensureTraffic(style: Style, on: Boolean) {
     val present = style.getLayer(TRAFFIC_LAYER) != null
     if (on && !present) {
         if (style.getSource(TRAFFIC_SRC) == null) {
-            // Tiles up to z16 only (issue #800): past that MapLibre scales the z16 tile, which
-            // Google draws with thin lines, so the close-up view reads the same everywhere. Asking
-            // for z17 and z18 tiles meant up to 16 requests per z16 tile, Google throttled them
-            // per connection, and the ones that never came left z13 tiles stretched into fat bands
-            // next to bare patches.
-            style.addSource(RasterSource(TRAFFIC_SRC, TileSet("2.2.0", app.vela.core.config.CalibrationStore.latest.trafficTileUrl).apply { maxZoom = 16f }, 256))
+            val tiles = trafficTileSet(app.vela.core.config.CalibrationStore.latest.trafficTileUrl)
+            style.addSource(RasterSource(TRAFFIC_SRC, tiles, 256).apply {
+                // Spend requests on visible tiles. A distant fallback can paint an entire
+                // block red while street tiles load, especially on a throttled connection.
+                prefetchZoomDelta = 0
+                maxOverscaleFactorForParentTiles = 1
+            })
         }
         val layer = RasterLayer(TRAFFIC_LAYER, TRAFFIC_SRC).withProperties(
             // Subdue it: it's a browse-only overlay now (nav uses the per-segment route
@@ -9036,12 +9035,8 @@ private fun ensureTraffic(style: Style, on: Boolean) {
             // full opacity that buries the basemap and reads as noise. ~0.6 keeps the
             // red/amber congestion legible while the green recedes.
             PropertyFactory.rasterOpacity(0.6f),
-            // Google's tiles expire while you drive, and a replaced tile used to pop: the old one
-            // vanished and the new one appeared on the next frame, which reads as the whole
-            // congestion layer flickering (user 2026-09-18). MapLibre cross-fades a tile over its
-            // predecessor for this long; the default 300 ms is still a blink on a full-screen
-            // overlay, and traffic has no detail that a slower fade can smear.
-            PropertyFactory.rasterFadeDuration(900f),
+            // Ease tile refreshes without lingering on a lower-resolution zoom level.
+            PropertyFactory.rasterFadeDuration(180f),
         )
         // Below the labels, above the roads and buildings (MapLayerOrder.traffic). "Below the
         // first symbol layer" used to put it under Liberty's building fills: the first symbol is
@@ -10253,32 +10248,37 @@ internal fun fragileGpuDefault(): Boolean =
                 android.os.Build.SOC_MANUFACTURER.contains("unisoc", ignoreCase = true)
             )
 
-/** Google-style 3D building geometry, shared by all four palettes. Extrusions start a zoom level
- *  AFTER the flat footprints (z17 vs 16): at ~500ft Manhattan towers leaned over and BURIED the
- *  roads (user 2026-07-17) - that band now gets flat fills only, roads stay visible. From z17 the
- *  buildings grow in (30% -> full height by z19, Google's grow-as-you-approach), and the vertical
- *  gradient shades extrusion sides darker toward the base so same-colored faces read as discrete
- *  buildings instead of one merged blob (the palettes had shut side shading off entirely).
- *  Starting 3D later is also the cheapest frame win in exactly the dense views that lag: one less
- *  zoom level of the most fragment-expensive layer the map draws. */
+// OpenMapTiles supplies individual building parts from z14. Scale roofs and bases together
+// so elevated sections stay attached as the camera approaches the block.
+private const val BUILDINGS_MIN_ZOOM = 14f
+
+internal fun buildingElevation(field: String, car: Boolean): Expression {
+    val meters = Expression.coalesce(Expression.get(field), Expression.literal(0f))
+    // Car snapshots have no interactive tilt gate. Keep their existing close-up profile.
+    if (car) return Expression.interpolate(
+        Expression.linear(), Expression.zoom(),
+        Expression.stop(17f, Expression.product(meters, Expression.literal(0.3f))),
+        Expression.stop(19f, meters),
+    )
+    return Expression.interpolate(
+        Expression.linear(), Expression.zoom(),
+        Expression.stop(BUILDINGS_MIN_ZOOM, 0f),
+        Expression.stop(15.5f, Expression.product(meters, Expression.literal(0.55f))),
+        Expression.stop(17f, Expression.product(meters, Expression.literal(0.72f))),
+        Expression.stop(18.5f, meters),
+    )
+}
+
 private fun applyBuilding3dGeometry(style: StyleLayers) {
-    style.getLayer("building-3d")?.setMinZoom(17f)
-    style.getLayer("building-3d")?.setProperties(
+    val layer = style.getLayer("building-3d") as? FillExtrusionLayer ?: return
+    val car = style is SnapshotterHost
+    layer.setMinZoom(if (car) 17f else BUILDINGS_MIN_ZOOM)
+    // A parent outline would fill in the gaps between its individually mapped parts.
+    layer.setFilter(Expression.neq(Expression.toString(Expression.get("hide_3d")), Expression.literal("true")))
+    layer.setProperties(
         PropertyFactory.fillExtrusionVerticalGradient(true),
-        PropertyFactory.fillExtrusionHeight(
-            Expression.interpolate(
-                Expression.linear(), Expression.zoom(),
-                Expression.stop(17f, Expression.product(Expression.get("render_height"), Expression.literal(0.3f))),
-                Expression.stop(19f, Expression.get("render_height")),
-            ),
-        ),
-        PropertyFactory.fillExtrusionBase(
-            Expression.interpolate(
-                Expression.linear(), Expression.zoom(),
-                Expression.stop(17f, Expression.product(Expression.get("render_min_height"), Expression.literal(0.3f))),
-                Expression.stop(19f, Expression.get("render_min_height")),
-            ),
-        ),
+        PropertyFactory.fillExtrusionHeight(buildingElevation("render_height", car)),
+        PropertyFactory.fillExtrusionBase(buildingElevation("render_min_height", car)),
     )
 }
 

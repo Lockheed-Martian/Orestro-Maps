@@ -1,14 +1,10 @@
 package app.vela.car.screen
 
-import android.text.SpannableString
-import android.text.Spanned
 import androidx.car.app.AppManager
 import androidx.car.app.CarContext
 import androidx.car.app.Screen
 import androidx.car.app.model.Action
 import androidx.car.app.model.CarIcon
-import androidx.car.app.model.Distance
-import androidx.car.app.model.DistanceSpan
 import androidx.car.app.model.ItemList
 import androidx.car.app.model.ListTemplate
 import androidx.car.app.model.Row
@@ -102,15 +98,7 @@ class NearbyCarScreen(
             CarIcon.Builder(IconCompat.createWithBitmap(app.vela.car.CarMapRenderer.pinBitmap(number))).build(),
             Row.IMAGE_TYPE_SMALL,
         )
-        val address = p.address?.takeIf { it.isNotBlank() }
-        if (here != null) {
-            // A distance span is what the template wants on a row; the host formats it.
-            val text = SpannableString(if (address != null) "  ·  $address" else " ")
-            text.setSpan(DistanceSpan.create(distance(p.location.distanceTo(here))), 0, 1, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-            row.addText(text)
-        } else if (address != null) {
-            row.addText(address)
-        }
+        row.placeDetails(p.name, p.address, p.location, here)
         // A gas station's price on its own line (SPEC 5.8).
         p.fuelPrice?.let { row.addText(it) }
         return row
@@ -118,9 +106,6 @@ class NearbyCarScreen(
             .setOnClickListener { screenManager.push(RoutePreviewCarScreen(carContext, deps, p.name, p.location, p)) }
             .build()
     }
-
-    private fun distance(meters: Double): Distance =
-        app.vela.car.ManeuverMapper.carDistance(meters, app.vela.ui.Units.imperial.value)
 
     // Runs once, from init: the first template is the loading one, so only the answer invalidates.
     private fun search(c: QuickCategories.Chip) {

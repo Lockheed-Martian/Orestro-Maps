@@ -1,5 +1,6 @@
 package app.vela.ui.place
 
+import app.vela.ui.theme.atlasReflection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,9 +16,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,6 +36,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -70,16 +72,42 @@ internal fun DirectionsHeader(
     ) {
         Text(
             stringResource(R.string.place_directions),
-            style = if (LocalDensity.current.fontScale > 1.2f) MaterialTheme.typography.titleMedium
-                else MaterialTheme.typography.headlineSmall,
+            style = when {
+                LocalDensity.current.fontScale > 1.2f -> MaterialTheme.typography.titleMedium
+                androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 390 -> MaterialTheme.typography.headlineSmall
+                else -> MaterialTheme.typography.headlineMedium
+            },
             color = SheetPalette.ink(dark),
-            maxLines = 1,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).padding(end = 8.dp).semantics { heading() },
         )
-        if (onOptions != null) RoundAction(Sym.Tune, stringResource(R.string.exp_chooser_options), dark, onClick = onOptions)
-        RoundAction(Sym.Share, stringResource(R.string.place_share), dark, onClick = onShare)
+        if (onOptions != null) {
+            // The two related tools share a capsule. Close remains a separate dismissal target.
+            Box {
+                Box(Modifier.matchParentSize().padding(vertical = 5.dp).background(AtlasControls.field(dark), CircleShape))
+                Row {
+                    RouteTool(Sym.Tune, stringResource(R.string.exp_chooser_options), dark, onOptions)
+                    RouteTool(Sym.Share, stringResource(R.string.place_share), dark, onShare)
+                }
+            }
+            Spacer(Modifier.width(3.dp))
+        } else {
+            RoundAction(Sym.Share, stringResource(R.string.place_share), dark, onClick = onShare)
+        }
         RoundAction(Sym.Close, stringResource(R.string.place_close_directions), dark, onClick = onClose)
+    }
+}
+
+@Composable
+private fun RouteTool(icon: ImageVector, label: String, dark: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.size(48.dp).dpadHighlight(CircleShape).clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, label, Modifier.size(21.dp), tint = SheetPalette.ink(dark))
     }
 }
 
@@ -98,7 +126,7 @@ internal fun RoutePill(
     Row(
         Modifier.heightIn(min = 48.dp).clip(CircleShape).dpadHighlight(CircleShape)
             .then(interaction).padding(vertical = 5.dp)
-            .background(if (selected == true) AtlasControls.direction else AtlasControls.field(dark), CircleShape)
+            .background(if (selected == true) AtlasControls.direction else AtlasControls.field(dark), CircleShape).atlasReflection(CircleShape)
             .heightIn(min = 38.dp).padding(horizontal = 13.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -113,15 +141,17 @@ internal fun RoutePill(
 internal fun RouteGo(duration: String, distance: String, via: String?, onClick: () -> Unit) {
     val go = stringResource(R.string.place_start)
     val label = listOfNotNull(go, duration, distance, via).filter { it.isNotBlank() }.joinToString(", ")
+    // One compact, high-contrast target alongside the time. Allow longer translations to wrap.
+    val shape = RoundedCornerShape(16.dp)
     Box(
-        Modifier.widthIn(min = 72.dp, max = 128.dp).heightIn(min = 48.dp)
-            .clip(CircleShape).background(AtlasControls.go)
-            .dpadHighlight(CircleShape).semantics { contentDescription = label }
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 7.dp),
+        Modifier.widthIn(min = 62.dp, max = 128.dp).heightIn(min = 58.dp)
+            .clip(shape).background(AtlasControls.go).atlasReflection(shape)
+            .dpadHighlight(shape).semantics { contentDescription = label }
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(go, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-            color = Color.White, textAlign = TextAlign.Center)
+        Text(go, style = if (go.length <= 3) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center)
     }
 }
 
@@ -156,7 +186,7 @@ internal fun AtlasRouteChoices(
         }
     }
     val clock = clockTimeFormatter()
-    Column(modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth().then(if (choosing) Modifier.selectableGroup() else Modifier)) {
         routes.forEachIndexed { i, route ->
             val selected = current == i
             if (!choosing && !selected) return@forEachIndexed
@@ -190,14 +220,17 @@ internal fun AtlasRouteChoices(
                 }
                 val count = cameras.getOrElse(i) { 0 }
                 val avoided = (cameraCounts?.get(fastest) ?: 0) - count
-                val shape = RoundedCornerShape(18.dp)
-                if (choosing && i != 0) HorizontalDivider(
-                    Modifier.padding(horizontal = 10.dp), thickness = .5.dp, color = ink.copy(alpha = .13f),
-                )
-                val preview = if (choosing) Modifier.clip(shape)
-                    .background(if (selected) SheetPalette.bg(dark).copy(alpha = .65f) else Color.Transparent)
-                    .dpadHighlight(shape).selectable(selected, role = Role.RadioButton) { onSelect(i) } else Modifier
-                Column(Modifier.fillMaxWidth().then(preview).padding(horizontal = 10.dp, vertical = 10.dp)) {
+                val shape = RoundedCornerShape(20.dp)
+                if (choosing && i != 0) Spacer(Modifier.size(8.dp))
+                val preview = if (choosing) Modifier.dpadHighlight(shape)
+                    .selectable(selected, role = Role.RadioButton) { onSelect(i) } else Modifier
+                val fill = when {
+                    choosing && selected -> AtlasControls.secondary(dark)
+                    dark -> MaterialTheme.colorScheme.surfaceContainerHigh
+                    else -> Color.White
+                }
+                Column(Modifier.fillMaxWidth().clip(shape).background(fill)
+                    .then(preview).padding(horizontal = 14.dp, vertical = 12.dp)) {
                     route.savedName?.let { SavedRouteChip(it, Modifier.padding(bottom = 5.dp)) }
                     val summary: @Composable () -> Unit = {
                         Column {
@@ -206,7 +239,7 @@ internal fun AtlasRouteChoices(
                                     Icon(Sym.CheckCircle, null, Modifier.size(19.dp), tint = MaterialTheme.colorScheme.primary)
                                     Spacer(Modifier.width(6.dp))
                                 }
-                                Text(duration, style = MaterialTheme.typography.headlineSmall,
+                                Text(duration, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
                                     color = trafficEtaColor(route, dark) ?: ink)
                             }
                             Text(listOfNotNull(arrival, distance).joinToString(" · "),

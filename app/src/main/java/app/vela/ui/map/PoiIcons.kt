@@ -63,13 +63,8 @@ object PoiIcons {
         *GROUPS.map { (key, _, color) -> Expression.stop(key, Expression.color(Color.parseColor(color))) }.toTypedArray(),
     )
 
-    /** Set by VelaMapView at style load: over satellite imagery the teardrop backings render
-     *  WHITE (Google hybrid's treatment) instead of the muted gray - gray sank into rooftops.
-     *  A satellite toggle reloads the style (it's in the styleKey), so every bitmap regenerates
-     *  through this flag; ensureResultIcon's on-demand pins pick it up live too. */
+    /** Satellite imagery needs a wider contrast ring around small points of interest. */
     @Volatile var satellite: Boolean = false
-
-    private fun backing(onImagery: Boolean = satellite): Int = Color.parseColor(if (onImagery) "#FFFFFF" else "#9AA0A6")
 
     /**
      * The `vela-poi-<group>` markers for a map drawn at [densityDpi] that is not the phone's (the
@@ -319,12 +314,7 @@ object PoiIcons {
         return style.addImage(RESULT_DOT_IMG, bmp)
     }
 
-    /** A GRAY teardrop pin with a RED circle holding the white category glyph — the app's own
-     *  marker language (gray backing, colored dot) with red standing in for the category color,
-     *  which is how a result reads as a result (user 2026-07-10). Pin TIP at bottom-center, for a
-     *  bottom-anchored layer (the tip marks the place, Google-style). The GEOMETRY is [marker]'s
-     *  exact proportions scaled to 0.86 — an earlier taller-tailed variant read as a different
-     *  species of pin next to the ambient icons (user 2026-07-10); keep the two in lockstep. */
+    /** A search result is anchored by its tip, unlike a center-anchored ambient place. */
     private fun resultPin(tf: Typeface, codepoint: Int): Bitmap {
         val w = 86
         val h = 79
@@ -356,8 +346,13 @@ object PoiIcons {
             maskFilter = BlurMaskFilter(w * 0.05f, BlurMaskFilter.Blur.NORMAL)
         })
         canvas.restore()
-        canvas.drawPath(teardrop, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = backing() })
-        canvas.drawCircle(cx, bodyCy, w * 0.27f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(RESULT_RED) })
+        canvas.drawPath(teardrop, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.STROKE
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = w * 0.06f
+        })
+        canvas.drawPath(teardrop, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(RESULT_RED) })
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tf
             color = Color.WHITE
@@ -806,11 +801,7 @@ object PoiIcons {
     private const val MARKER_H = 92
 
     private fun marker(tf: Typeface, codepoint: Int, colorHex: String, scale: Float = 1f, onImagery: Boolean = satellite): Bitmap {
-        // Google-style POI: a category-colored dot with a white glyph sitting in front of a
-        // muted-gray TEARDROP/pin backing whose point extends below the dot (NO white ring), with a
-        // soft drop shadow. The dot is the BITMAP CENTER — so with the layer's default center anchor
-        // the dot marks the place and the gray teardrop reads as a pin behind it (no placement shift).
-        // [scale] draws the same marker on a bitmap that many times the size.
+        // Keep the sprite bounds and center anchor stable for labels and hit testing.
         val w = MARKER_W
         val h = MARKER_H
         val bmp = Bitmap.createBitmap(
@@ -821,39 +812,16 @@ object PoiIcons {
         val canvas = Canvas(bmp)
         if (scale != 1f) canvas.scale(scale, scale)
         val cx = w / 2f
-        val bodyCy = h / 2f          // gray body + colored dot centered → the dot IS the anchor point
-        val bodyR = w * 0.32f        // gray teardrop body radius
-        val dotR = w * 0.27f         // colored dot (gray shows as a thin ring + the point below)
-        val tipY = h - 4f            // teardrop point near the bottom
-        // Teardrop = gray body circle unioned with a triangle down to the point (tangent sides).
-        val d = tipY - bodyCy
-        val sin = (bodyR / d).coerceAtMost(0.985f)
-        val cos = kotlin.math.sqrt(1f - sin * sin)
-        val teardrop = Path().apply {
-            addCircle(cx, bodyCy, bodyR, Path.Direction.CW)
-            op(
-                Path().apply {
-                    moveTo(cx - bodyR * sin, bodyCy + bodyR * cos)
-                    lineTo(cx, tipY)
-                    lineTo(cx + bodyR * sin, bodyCy + bodyR * cos)
-                    close()
-                },
-                Path.Op.UNION,
-            )
-        }
-        // Soft drop shadow (teardrop, nudged down a hair, blurred).
-        canvas.save()
-        canvas.translate(0f, w * 0.02f)
-        canvas.drawPath(teardrop, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0x40000000
-            maskFilter = BlurMaskFilter(w * 0.05f, BlurMaskFilter.Blur.NORMAL)
-        })
-        canvas.restore()
-        // Gray teardrop backing.
-        canvas.drawPath(teardrop, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = backing(onImagery) })
-        // Category-colored dot.
-        canvas.drawCircle(cx, bodyCy, dotR, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(colorHex) })
-        // White Material glyph centered on the dot.
+        val bodyCy = h / 2f
+        val radius = w * .25f
+        val edge = radius + w * (if (onImagery) .044f else .028f)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.color = Color.WHITE
+        paint.setShadowLayer(w * .036f, 0f, w * .018f, 0x42101C2C)
+        canvas.drawCircle(cx, bodyCy, edge, paint)
+        paint.clearShadowLayer()
+        paint.color = Color.parseColor(colorHex)
+        canvas.drawCircle(cx, bodyCy, radius, paint)
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tf
             color = Color.WHITE

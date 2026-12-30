@@ -1,5 +1,6 @@
 package app.vela.ui.search
 
+import app.vela.ui.theme.atlasReflection
 import app.vela.ui.icons.Sym
 import app.vela.ui.icons.SymOutlined
 
@@ -134,12 +135,12 @@ fun SearchBar(
             if (inputMode.inputMode == InputMode.Keyboard) keyboard?.hide() else keyboard?.show()
         }
     }
-    // The inset field and the adjacent buttons share one material. Only their parent sheet
-    // samples the map, so typing and loading never create additional blur surfaces.
-    val fieldColor = AtlasControls.field(isAppInDarkTheme())
+    // Only the parent sheet samples the map. Typing and loading never create additional blur surfaces.
+    val dark = isAppInDarkTheme()
+    val fieldColor = AtlasControls.field(dark)
     val highContrast = LocalAtlasHighContrast.current
     val inset = remember(fieldColor, highContrast) {
-        Brush.verticalGradient(listOf(fieldColor, fieldColor.copy(alpha = if (highContrast) 1f else .84f)))
+        Brush.verticalGradient(listOf(fieldColor, fieldColor.copy(alpha = if (highContrast) 1f else .76f)))
     }
     val searchLabel = stringResource(R.string.search_placeholder)
     val close = onBack ?: onCloseResults
@@ -147,7 +148,7 @@ fun SearchBar(
     val palette = MaterialTheme.colorScheme
     Row(modifier.fillMaxWidth().coversMap(withOthersOnly = true), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).heightIn(min = SEARCH_BAR_HEIGHT).clip(CircleShape)
-            .background(inset).padding(end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            .background(inset).atlasReflection(CircleShape).padding(end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             // Even with an existing query the offline marker remains a recheck action.
             // Reuse the magnifier's slot so a connection change doesn't push the text aside.
             when {
@@ -170,7 +171,7 @@ fun SearchBar(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (searching) CircularProgressIndicator(Modifier.size(19.dp), strokeWidth = 2.dp)
-                    else Icon(Sym.Search, null, Modifier.size(21.dp), tint = palette.onSurfaceVariant)
+                    else Icon(Sym.Search, null, Modifier.size(23.dp), tint = palette.onSurfaceVariant)
                 }
             }
             // Placeholder and input share one centered Box so they line up exactly.
@@ -204,8 +205,11 @@ fun SearchBar(
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (query.isEmpty()) {
+                    // Keep the full accessibility label even when the narrow dock only fits "Search".
+                    val compactLabel = close == null && androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.5f &&
+                        androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 420
                     Text(
-                        searchLabel,
+                        if (compactLabel) stringResource(R.string.settings_search) else searchLabel,
                         style = MaterialTheme.typography.bodyLarge,
                         color = palette.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
@@ -318,26 +322,27 @@ fun SearchBar(
                 }
             }
         }
-        Spacer(Modifier.width(8.dp))
-        Row(Modifier.clip(CircleShape).background(inset), verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.width(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
             val button = Modifier.size(48.dp).dpadHighlight(CircleShape)
             if (close == null && onOpenLists != null && query.isEmpty()) {
                 IconButton(onClick = onOpenLists, modifier = button) {
-                    Icon(SymOutlined.Bookmarks, stringResource(R.string.mapscreen_section_lists), Modifier.size(21.dp),
-                        tint = palette.onSurface)
+                    Icon(Sym.Bookmark, stringResource(R.string.mapscreen_section_lists), Modifier.size(23.dp),
+                        tint = palette.primary)
                 }
             }
             // Keep Settings reachable even if a lookup stalls while a results card is open.
             if (close == null || searching) {
                 IconButton(onClick = onOpenSettings, modifier = button) {
                     Icon(SymOutlined.Settings, stringResource(R.string.search_settings_cd),
-                        Modifier.size(22.dp), tint = palette.onSurface)
+                        Modifier.size(44.dp).background(AtlasControls.secondary(dark), CircleShape).atlasReflection(CircleShape).padding(10.dp),
+                        tint = AtlasControls.onSecondary(dark))
                 }
             }
             if (close != null) {
                 IconButton(onClick = close, modifier = button) {
                     Icon(Sym.Close, stringResource(if (onCloseResults != null) R.string.mapscreen_close_results else R.string.search_close_cd),
-                        Modifier.size(21.dp), tint = palette.onSurface)
+                        Modifier.size(44.dp).background(fieldColor, CircleShape).atlasReflection(CircleShape).padding(11.dp), tint = palette.onSurface)
                 }
             }
         }
@@ -350,6 +355,6 @@ private fun SearchSubmit(searching: Boolean, onSearch: () -> Unit) {
     IconButton(onClick = onSearch, modifier = Modifier.size(44.dp).dpadHighlight(CircleShape)
         .semantics { contentDescription = label }) {
         if (searching) CircularProgressIndicator(Modifier.size(19.dp), strokeWidth = 2.dp)
-        else Icon(Sym.Search, null, Modifier.size(21.dp), tint = MaterialTheme.colorScheme.primary)
+        else Icon(Sym.Search, null, Modifier.size(23.dp), tint = MaterialTheme.colorScheme.primary)
     }
 }

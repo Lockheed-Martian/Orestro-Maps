@@ -695,7 +695,7 @@ internal class CarLiveLayers(private val style: Style, private val r: CarMapRend
         const val IMG_HEAD_EDGE = P + "arrow-head-edge-img"
         const val IMG_LIGHT = P + "light-img"
         const val IMG_STOP = P + "stop-img"
-        const val ARROW_EDGE = "#1A1470"
+        const val ARROW_EDGE = CarMapPalette.TURN_EDGE
         const val TEXELS = 256
         const val HEAD_PAD = 2
 
@@ -763,7 +763,7 @@ internal class CarLiveLayers(private val style: Style, private val r: CarMapRend
         val destRing = CarMapRenderer.DEST_RING * k
         val made: Map<String, Layer> = mapOf(
             L_OTHERS to line(L_OTHERS, SRC_OTHERS, CarMapRenderer.OTHER_ROUTE_PX).withProperties(PropertyFactory.lineColor(CarMapRenderer.OTHER_GRAY)),
-            L_PREVIEW to line(L_PREVIEW, SRC_PREVIEW, CarMapRenderer.ROUTE_PX).withProperties(PropertyFactory.lineColor(CarMapRenderer.ROUTE_BLUE)),
+            L_PREVIEW to line(L_PREVIEW, SRC_PREVIEW, CarMapRenderer.ROUTE_PX).withProperties(PropertyFactory.lineColor(CarMapPalette.ROUTE_BLUE)),
             L_DRIVEN to line(L_DRIVEN, SRC_FULL, CarMapRenderer.DRIVEN_PX).withProperties(PropertyFactory.lineColor(CarMapRenderer.DRIVEN_GRAY)),
             L_AHEAD to line(L_AHEAD, SRC_AHEAD, CarMapRenderer.ROUTE_PX).withProperties(PropertyFactory.lineColor(trafficColor())),
             L_AHEAD_B to line(L_AHEAD_B, SRC_AHEAD_B, CarMapRenderer.ROUTE_PX).withProperties(PropertyFactory.lineColor(trafficColor())),
@@ -786,7 +786,7 @@ internal class CarLiveLayers(private val style: Style, private val r: CarMapRend
             // The destination: a red dot with a white ring and a white center, the ring centered on its edge.
             L_DEST_RING to CircleLayer(L_DEST_RING, SRC_DEST).withProperties(
                 PropertyFactory.circleRadius(destR - destRing / 2f),
-                PropertyFactory.circleColor("#ea4335"),
+                PropertyFactory.circleColor(CarMapPalette.RED),
                 PropertyFactory.circleStrokeColor("#FFFFFF"),
                 PropertyFactory.circleStrokeWidth(destRing),
                 PropertyFactory.circlePitchAlignment(Property.CIRCLE_PITCH_ALIGNMENT_VIEWPORT),
@@ -1114,7 +1114,7 @@ internal class CarLiveLayers(private val style: Style, private val r: CarMapRend
 
     /** The line ahead by traffic grade: the route's blue, then moderate, heavy, severe. */
     private fun trafficColor(): Expression = Expression.step(
-        Expression.get("lvl"), Expression.color(Color.parseColor(CarMapRenderer.ROUTE_BLUE)),
+        Expression.get("lvl"), Expression.color(Color.parseColor(CarMapPalette.ROUTE_BLUE)),
         Expression.stop(1, Expression.color(Color.parseColor(CarMapRenderer.TRAFFIC_COLORS[0]))),
         Expression.stop(2, Expression.color(Color.parseColor(CarMapRenderer.TRAFFIC_COLORS[1]))),
         Expression.stop(3, Expression.color(Color.parseColor(CarMapRenderer.TRAFFIC_COLORS[2]))),
@@ -1141,7 +1141,7 @@ internal class CarLiveLayers(private val style: Style, private val r: CarMapRend
         CarLiveMath.DRIVEN_CLEAR -> Color.TRANSPARENT
         CarLiveMath.PAUSED -> Color.parseColor(CarMapRenderer.PAUSED_LAVENDER)
         in 1..3 -> Color.parseColor(CarMapRenderer.TRAFFIC_COLORS[c - 1])
-        else -> Color.parseColor(CarMapRenderer.ROUTE_BLUE)
+        else -> Color.parseColor(CarMapPalette.ROUTE_BLUE)
     })
 
     private fun show(ids: List<String>, on: Boolean) {

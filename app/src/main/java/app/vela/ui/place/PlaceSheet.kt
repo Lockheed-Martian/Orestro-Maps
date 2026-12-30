@@ -1,5 +1,6 @@
 package app.vela.ui.place
 
+import app.vela.ui.theme.atlasReflection
 import app.vela.ui.icons.Sym
 import app.vela.ui.icons.SymOutlined
 
@@ -24,10 +25,14 @@ import androidx.compose.animation.core.calculateTargetValue
 import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -62,6 +67,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -73,6 +79,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -192,6 +199,10 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -217,7 +228,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.IntOffset
@@ -226,6 +239,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -270,7 +284,7 @@ private val InkLight = SheetPalette.InkLight
 private val DimDark = SheetPalette.DimDark
 private val DimLight = SheetPalette.DimLight
 
-internal val MapCardShape = RoundedCornerShape(26.dp)
+internal val MapCardShape = RoundedCornerShape(30.dp)
 
 @Composable
 internal fun Modifier.mapCardBounds(): Modifier {
@@ -397,10 +411,14 @@ fun PlaceSheet(
     var headerPx by remember { mutableIntStateOf(0) }
     var detailsPx by remember { mutableIntStateOf(0) }
     var actionsPx by remember { mutableIntStateOf(0) }
+    var galleryPx by remember(sheetKey) { mutableIntStateOf(0) }
+    var tabsPx by remember(sheetKey) { mutableIntStateOf(0) }
     val (minH, peekH, expH) = placeSheetHeights(
         available, landscapeSheet, singleDetent,
         headerAndActions = with(density) { (headerPx + actionsPx).toDp().value },
         details = with(density) { detailsPx.toDp().value },
+        gallery = with(density) { galleryPx.toDp().value },
+        tabs = with(density) { tabsPx.toDp().value },
     )
     fun detentFor(expanded: Boolean, minimized: Boolean) = when {
         expanded -> expH
@@ -528,6 +546,7 @@ fun PlaceSheet(
     var tabRowY by remember(place.id) { mutableStateOf(Float.MAX_VALUE) }
     var bodyY by remember { mutableStateOf(0f) }
     val tabScope = rememberCoroutineScope()
+    val tabScroll = key(place.id) { rememberScrollState() }
     // Landing minimized rescrolls the body to its top. The fold clamps most of a scrolled
     // body away as the content shrinks, but a couple of lines of residue can survive (a
     // 2-line name + pills slightly overflow the floor height) and left the name's first
@@ -703,15 +722,14 @@ fun PlaceSheet(
                     .padding(start = 20.dp, end = 20.dp, bottom = PLACE_BODY_PADDING_DP.dp),
             ) {
             Column(Modifier.onSizeChanged { headerPx = it.height }) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (isParking) {
                         Icon(
                             Sym.DirectionsCar,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(26.dp).padding(end = 2.dp),
+                            modifier = Modifier.height(48.dp).wrapContentHeight().size(26.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
                     }
                     // A very long name (CJK businesses especially) clips at 2 lines, so a TAP toggles the
                     // full name and a LONG-PRESS copies it (issue #169). D-pad: the name is a focus stop
@@ -730,6 +748,9 @@ fun PlaceSheet(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .wrapContentHeight()
+                            .semantics { heading() }
                             .dpadHighlight(RoundedCornerShape(8.dp))
                             .focusable()
                             .onKeyEvent { ev ->
@@ -745,7 +766,7 @@ fun PlaceSheet(
                             },
                     )
                     // Only the X up here: Save and Share are pills in the action row (issue #830).
-                    HeaderCircleButton(Sym.Close, stringResource(R.string.place_close), dim, dim, onClick = onClose)
+                    HeaderCircleButton(Sym.Close, stringResource(R.string.place_close), dim, dim, size = 48.dp, onClick = onClose)
                 }
 
                 // WHERE THIS ROW CAME FROM, for a tapped map place that is not (yet) a Google listing
@@ -787,16 +808,17 @@ fun PlaceSheet(
                 }
                 if (place.rating != null && !resolving) {
                     Row(Modifier.padding(top = 6.dp).then(ratingReveal), verticalAlignment = Alignment.CenterVertically) {
-                        // Google leads with a bold rating number; keep it prominent.
+                        val locale = Locale.getDefault()
                         Text(
-                            String.format(Locale.US, "%.1f", place.rating),
+                            String.format(locale, "%.1f", place.rating),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = ink,
                         )
                         RatingStars(place.rating!!, modifier = Modifier.padding(horizontal = 5.dp))
-                        place.reviewCount?.let {
-                            Text("($it)", style = MaterialTheme.typography.bodyMedium, color = dim)
+                        place.reviewCount?.let { reviews ->
+                            val count = remember(locale, reviews) { java.text.NumberFormat.getIntegerInstance(locale).format(reviews) }
+                            Text("($count)", style = MaterialTheme.typography.bodyMedium, color = dim)
                         }
                     }
                 }
@@ -945,7 +967,7 @@ fun PlaceSheet(
                 // needed a scroll. Not offered for the parked car, where you are already at the
                 // start of the walk and "Directions" is the useful verb.
                 if (located && onStartNavigation != null && !isParking) {
-                    ActionPill(Sym.Navigation, stringResource(R.string.place_start), onClick = onStartNavigation)
+                    ActionPill(Sym.Navigation, stringResource(R.string.place_start), navigation = true, onClick = onStartNavigation)
                 }
                 if (isParking) {
                     ActionPill(Sym.Delete, stringResource(R.string.place_clear_parking), onClick = onClearParking)
@@ -1007,80 +1029,82 @@ fun PlaceSheet(
             // Most transit stops have NO photos, so the pulsing placeholder tiles read as a perpetual
             // loading animation for nothing (user 2026-07-13) - suppress the shimmer for transit places
             // entirely; if the fetch does land photos, the row simply appears with them.
-            val transitNoShimmer = stopDepartures != null || stopDeparturesLoading ||
-                place.category?.lowercase()?.let { c ->
-                    listOf("station", "stop", "transit", "transport", "hub", "bus", "subway", "metro", "tram", "rail", "ferry", "terminal", "platform").any { it in c }
-                } == true
-            // RESERVE the strip's slot from the FIRST frame for a place that is going to have
-            // photos. The gallery scrape only raises photosLoading once the details land (a place
-            // tapped on the map arrives with no rating, so it does not read as photo-worthy yet),
-            // so the strip used to appear a second or two in and shove the action pills ~122dp
-            // down the screen - right as the user was reaching for Directions (user 2026-09-18).
-            // A named business will almost always have a gallery, so a CATEGORY is the signal: an
-            // address or a dropped pin has none, and reserving there would hold a placeholder for
-            // nothing. Deliberately NOT keyed on the feature id - a place tapped on Vela's own
-            // places layer carries no Google id until the details land, which is exactly the case
-            // the slot is for.
-            val photosExpected = (detailsLoading && !place.category.isNullOrBlank()) || resolving
-            if (onShowPhotos != null) {
-                FilledTonalButton(onClick = onShowPhotos, shape = CircleShape, modifier = Modifier.padding(bottom = 12.dp).dpadHighlight(CircleShape)) {
-                    Icon(Sym.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.place_show_photos))
-                }
-            } else if (app.vela.ui.LoadPhotos.on.value &&
-                (place.photoUrls.isNotEmpty() || ((photosLoading || photosExpected) && !transitNoShimmer))
-            ) {
-                // (The All/Menu category chips that used to sit here are gone — the Menu TAB is
-                // the menu surface now, and the other categories read as noise; user 2026-07-10.)
-                val shown = remember(place.photoUrls) { place.photoUrls.indices.toList() }
-                // Each tile asks for a photo its own size, not the gallery's 1024 px: ten of those at
-                // once on a slow link all ran out of time together and the strip stayed gray.
-                val stripPx = photoWidthPx(152.dp)
-                LazyRow(
-                    Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    items(shown, key = { it }) { i ->
-                        PlacePhoto(
-                            url = place.photoUrls[i].atWidth(stripPx),
-                            contentDescription = stringResource(R.string.place_photo_number, i + 1),
-                            modifier = Modifier
-                                .size(width = 152.dp, height = 110.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(dim.copy(alpha = 0.2f))
-                                .dpadHighlight(RoundedCornerShape(12.dp))
-                                .clickable { galleryStart = i },
-                        )
+            Column(Modifier.onSizeChanged { galleryPx = it.height }) {
+                val transitNoShimmer = stopDepartures != null || stopDeparturesLoading ||
+                    place.category?.lowercase()?.let { c ->
+                        listOf("station", "stop", "transit", "transport", "hub", "bus", "subway", "metro", "tram", "rail", "ferry", "terminal", "platform").any { it in c }
+                    } == true
+                // RESERVE the strip's slot from the FIRST frame for a place that is going to have
+                // photos. The gallery scrape only raises photosLoading once the details land (a place
+                // tapped on the map arrives with no rating, so it does not read as photo-worthy yet),
+                // so the strip used to appear a second or two in and shove the action pills ~122dp
+                // down the screen - right as the user was reaching for Directions (user 2026-09-18).
+                // A named business will almost always have a gallery, so a CATEGORY is the signal: an
+                // address or a dropped pin has none, and reserving there would hold a placeholder for
+                // nothing. Deliberately NOT keyed on the feature id - a place tapped on Vela's own
+                // places layer carries no Google id until the details land, which is exactly the case
+                // the slot is for.
+                val photosExpected = (detailsLoading && !place.category.isNullOrBlank()) || resolving
+                if (onShowPhotos != null) {
+                    FilledTonalButton(onClick = onShowPhotos, shape = CircleShape, modifier = Modifier.padding(bottom = 12.dp).dpadHighlight(CircleShape)) {
+                        Icon(Sym.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.place_show_photos))
                     }
-                    // First batch only (a place tap stops the gallery walk at a handful): the rest is
-                    // one tap away, and costs Google contact only when someone wants it.
-                    if (morePhotos && !photosLoading && place.photoUrls.isNotEmpty()) {
-                        item(key = "more") {
-                            Box(
-                                Modifier
-                                    .size(width = 110.dp, height = 110.dp)
+                } else if (app.vela.ui.LoadPhotos.on.value &&
+                    (place.photoUrls.isNotEmpty() || ((photosLoading || photosExpected) && !transitNoShimmer))
+                ) {
+                    // (The All/Menu category chips that used to sit here are gone — the Menu TAB is
+                    // the menu surface now, and the other categories read as noise; user 2026-07-10.)
+                    val shown = remember(place.photoUrls) { place.photoUrls.indices.toList() }
+                    // Each tile asks for a photo its own size, not the gallery's 1024 px: ten of those at
+                    // once on a slow link all ran out of time together and the strip stayed gray.
+                    val stripPx = photoWidthPx(152.dp)
+                    LazyRow(
+                        Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        items(shown, key = { it }) { i ->
+                            PlacePhoto(
+                                url = place.photoUrls[i].atWidth(stripPx),
+                                contentDescription = stringResource(R.string.place_photo_number, i + 1),
+                                modifier = Modifier
+                                    .size(width = 152.dp, height = 110.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(dim.copy(alpha = 0.12f))
+                                    .background(dim.copy(alpha = 0.2f))
                                     .dpadHighlight(RoundedCornerShape(12.dp))
-                                    .clickable(onClick = onMorePhotos),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(Sym.PhotoLibrary, contentDescription = null, tint = dim)
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(stringResource(R.string.place_more_photos), style = MaterialTheme.typography.labelLarge, color = ink)
+                                    .clickable { galleryStart = i },
+                            )
+                        }
+                        // First batch only (a place tap stops the gallery walk at a handful): the rest is
+                        // one tap away, and costs Google contact only when someone wants it.
+                        if (morePhotos && !photosLoading && place.photoUrls.isNotEmpty()) {
+                            item(key = "more") {
+                                Box(
+                                    Modifier
+                                        .size(width = 110.dp, height = 110.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(dim.copy(alpha = 0.12f))
+                                        .dpadHighlight(RoundedCornerShape(12.dp))
+                                        .clickable(onClick = onMorePhotos),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Icon(Sym.PhotoLibrary, contentDescription = null, tint = dim)
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(stringResource(R.string.place_more_photos), style = MaterialTheme.typography.labelLarge, color = ink)
+                                    }
                                 }
                             }
                         }
-                    }
-                    // The full gallery scrapes in the background a beat after the sheet opens —
-                    // pulse placeholder tiles so it reads as "more photos loading", not "done".
-                    if ((photosLoading || photosExpected) && !transitNoShimmer) {
-                        item { PhotoShimmerTile(dim) }
-                        if (place.photoUrls.isEmpty()) {
+                        // The full gallery scrapes in the background a beat after the sheet opens —
+                        // pulse placeholder tiles so it reads as "more photos loading", not "done".
+                        if ((photosLoading || photosExpected) && !transitNoShimmer) {
                             item { PhotoShimmerTile(dim) }
-                            item { PhotoShimmerTile(dim) }
+                            if (place.photoUrls.isEmpty()) {
+                                item { PhotoShimmerTile(dim) }
+                                item { PhotoShimmerTile(dim) }
+                            }
                         }
                     }
                 }
@@ -1101,7 +1125,8 @@ fun PlaceSheet(
                 onPanelEngaged = onPanelEngaged, panelEngaged = reviewsEngaged.value, reviewsLimited = reviewsLimited,
                 onMoreReviews = onMoreReviews, reviewsMoreLoading = reviewsMoreLoading, onShowReviews = onShowReviews,
                 resolving = resolving, selectedKey = placeTab, onSelect = { placeTab = it },
-                onTabs = { tabKeys = it }, onTabRowY = { tabRowY = it },
+                tabScroll = tabScroll, onTabs = { tabKeys = it }, onTabRowY = { tabRowY = it },
+                onTabHeight = { tabsPx = it },
                 photosLoading = photosLoading, morePhotos = morePhotos, onMorePhotos = onMorePhotos, onPhotoCategories = onPhotoCategories,
                 photosHeld = onShowPhotos != null,
                 overviewTail = {
@@ -1350,7 +1375,7 @@ fun PlaceSheet(
                 exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
             ) {
                 PlaceTabRow(
-                    tabKeys, tabKeys.indexOf(placeTab).takeIf { it >= 0 } ?: 0, menuTabNameOf(place), ink,
+                    tabKeys, tabKeys.indexOf(placeTab).takeIf { it >= 0 } ?: 0, menuTabNameOf(place), ink, tabScroll,
                     onSelect = { k ->
                         placeTab = k
                         val delta = tabRowY - bodyY
@@ -3656,12 +3681,12 @@ internal fun HeaderCircleButton(
             .size(size)
             .dpadHighlight(androidx.compose.foundation.shape.CircleShape)
             .clip(androidx.compose.foundation.shape.CircleShape)
-            .clickable(onClick = onClick)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
             .padding(5.dp)
-            .background(androidx.compose.ui.graphics.lerp(AtlasControls.field(isAppInDarkTheme()), bg, .04f), androidx.compose.foundation.shape.CircleShape),
+            .background(lerp(AtlasControls.field(isAppInDarkTheme()), bg, .04f), androidx.compose.foundation.shape.CircleShape).atlasReflection(CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(size / 2))
+        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(size * .45f))
     }
 }
 
@@ -3798,8 +3823,10 @@ private fun PlaceTabs(
     resolving: Boolean = false,
     selectedKey: String? = null,
     onSelect: (String) -> Unit = {},
+    tabScroll: ScrollState,
     onTabs: (List<String>) -> Unit = {},
     onTabRowY: (Float) -> Unit = {},
+    onTabHeight: (Int) -> Unit = {},
     photosLoading: Boolean = false,
     morePhotos: Boolean = false,
     onMorePhotos: () -> Unit = {},
@@ -3851,13 +3878,14 @@ private fun PlaceTabs(
     androidx.compose.runtime.SideEffect { onTabs(tabs) }
     val selected = tabs.indexOf(selectedKey).takeIf { it >= 0 } ?: 0
 
-    Column(Modifier.padding(top = 12.dp)) {
-        // In engaged reviews mode the panel takes the WHOLE sheet, so no tab bar above it.
-        if (!panelEngaged && tabs.size > 1) {
-            PlaceTabRow(
-                tabs, selected, menuTabName, ink, onSelect = onSelect,
-                modifier = Modifier.onGloballyPositioned { onTabRowY(it.positionInWindow().y) },
-            )
+    Column {
+        Box(Modifier.onSizeChanged { onTabHeight(it.height) }.padding(top = 12.dp)) {
+            if (!panelEngaged && tabs.size > 1) {
+                PlaceTabRow(
+                    tabs, selected, menuTabName, ink, tabScroll, onSelect = onSelect,
+                    modifier = Modifier.onGloballyPositioned { onTabRowY(it.positionInWindow().y) },
+                )
+            }
         }
         Column(Modifier.padding(top = 10.dp)) {
             when (tabs[selected]) {
@@ -4428,6 +4456,23 @@ private fun AboutTab(
     }
 }
 
+/** One silhouette with open lenses so the same mark works over a photo or a solid fill. */
+private val LookAroundIcon by lazy {
+    ImageVector.Builder("LookAround", 24.dp, 24.dp, 24f, 24f).apply {
+        addPath(
+            pathData = addPathNodes(
+                "M1.1 13.6L5.1 5.1Q5.7 3.9 7.2 3.9H9Q10.8 3.9 10.8 5.8V7H13.2V5.8" +
+                    "Q13.2 3.9 15 3.9H16.8Q18.3 3.9 18.9 5.1L22.9 13.6" +
+                    "A5.1 5.1 0 1 1 13.2 15.8H10.8A5.1 5.1 0 1 1 1.1 13.6Z" +
+                    "M2.6 15.8a3.1 3.1 0 1 0 6.2 0a3.1 3.1 0 1 0 -6.2 0Z" +
+                    "M15.2 15.8a3.1 3.1 0 1 0 6.2 0a3.1 3.1 0 1 0 -6.2 0Z",
+            ),
+            fill = SolidColor(Color.Black),
+            pathFillType = PathFillType.EvenOdd,
+        )
+    }.build()
+}
+
 /** A pano preview belongs to the selected place, including when its sheet moves. */
 @Composable
 private fun StreetViewAction(place: Place, offline: Boolean, onClick: () -> Unit) {
@@ -4440,49 +4485,59 @@ private fun StreetViewAction(place: Place, offline: Boolean, onClick: () -> Unit
     }
     var failed by remember(place.id, url) { mutableStateOf(false) }
     if (url == null || failed) {
-        ActionPill(Sym.Streetview, label, onClick = onClick)
+        ActionPill(LookAroundIcon, label, onClick = onClick)
         return
     }
-    val shape = RoundedCornerShape(17.dp)
+    val shape = PlaceActionShape
     Box(
-        Modifier.clip(shape).dpadHighlight(shape)
-            .semantics { contentDescription = label }
+        Modifier.clip(shape).background(AtlasControls.field(isAppInDarkTheme())).atlasReflection(shape)
+            .dpadHighlight(shape).semantics { contentDescription = label }
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
     ) {
         AsyncImage(
             model = url, contentDescription = null, contentScale = ContentScale.Crop,
             modifier = Modifier.matchParentSize(), onError = { failed = true },
         )
-        Row(
-            Modifier.fillMaxSize().heightIn(min = 54.dp)
-                .background(AtlasControls.previewScrim).padding(horizontal = 4.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-        ) {
-            Icon(Sym.Streetview, contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
-            Text("360°", color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-        }
+        ActionLabel(LookAroundIcon, "360°", Color.White, Modifier.background(AtlasControls.previewScrim))
     }
 }
 
-/** Keep the primary actions together and balance the remaining cells across the available width. */
+private val PlaceActionShape = RoundedCornerShape(20.dp)
+
 @Composable
-private fun ActionPill(icon: ImageVector, label: String, emphasized: Boolean = false, onClick: () -> Unit) {
+private fun ActionPill(
+    icon: ImageVector,
+    label: String,
+    emphasized: Boolean = false,
+    navigation: Boolean = false,
+    onClick: () -> Unit,
+) {
     val dark = isAppInDarkTheme()
-    val shape = RoundedCornerShape(17.dp)
-    val fg = if (emphasized) Color.White else AtlasControls.onSecondary(dark)
+    val fill = when {
+        emphasized -> AtlasControls.direction
+        navigation -> AtlasControls.secondary(dark)
+        else -> lerp(AtlasControls.field(dark), AtlasControls.secondary(dark), .22f)
+    }
+    ActionLabel(
+        icon, label, if (emphasized) Color.White else AtlasControls.onSecondary(dark),
+        Modifier.clip(PlaceActionShape).background(fill).atlasReflection(PlaceActionShape).dpadHighlight(PlaceActionShape)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
+    )
+}
+
+/** Align photo previews and symbol actions to a common icon and caption baseline. */
+@Composable
+private fun ActionLabel(icon: ImageVector, label: String, color: Color, modifier: Modifier) {
     Column(
-        Modifier.clip(shape)
-            .background(if (emphasized) AtlasControls.direction else AtlasControls.secondary(dark))
-            .dpadHighlight(shape).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
-            .fillMaxSize().heightIn(min = 54.dp).padding(horizontal = 4.dp, vertical = 6.dp),
+        modifier.fillMaxSize().heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(21.dp))
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(23.dp))
         Spacer(Modifier.height(2.dp))
         Text(
-            label, style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, lineHeight = 17.sp), fontWeight = FontWeight.SemiBold, color = fg,
+            label, style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
+            fontWeight = FontWeight.SemiBold, color = color,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
     }
@@ -4912,41 +4967,77 @@ internal fun TrafficOnTapRow(onClick: () -> Unit, ink: Color, modifier: Modifier
 private fun menuTabNameOf(place: Place): String? =
     place.photoCategories.firstOrNull { cat -> cat != null && MENU_TAB_WORDS.any { cat.lowercase().contains(it) } }
 
+/** Interpolate between measured edges so a long label can widen the pill as it moves. */
+internal fun placeTabEdge(edges: IntArray, position: Float): Int {
+    val at = position.coerceIn(0f, edges.lastIndex.toFloat())
+    val left = at.toInt()
+    if (left == edges.lastIndex) return edges.last()
+    return edges[left] + ((edges[left + 1] - edges[left]) * (at - left)).roundToInt()
+}
+
 @Composable
 private fun PlaceTabRow(
     tabs: List<String>,
     selected: Int,
     menuTabName: String?,
     ink: Color,
+    tabScroll: ScrollState,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier.clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh).horizontalScroll(rememberScrollState()).padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        tabs.forEachIndexed { i, key ->
-            val label = when (key) {
-                "Overview" -> stringResource(R.string.place_tab_overview)
-                "Reviews" -> stringResource(R.string.place_tab_reviews)
-                "Photos" -> stringResource(R.string.place_tab_photos)
-                "Updates" -> stringResource(R.string.place_updates)
-                "Menu" -> menuTabName ?: stringResource(R.string.place_tab_menu)
-                else -> key
+    val selectedFill = if (isAppInDarkTheme()) AtlasControls.secondary(true) else Color.White
+    val selection = animateFloatAsState(
+        targetValue = selected.toFloat(),
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 550f),
+        visibilityThreshold = .001f,
+        label = "Place tab selection",
+    )
+    Layout(
+        modifier = modifier.fillMaxWidth().clip(CircleShape).selectableGroup()
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh).horizontalScroll(tabScroll).padding(3.dp),
+        content = {
+            Spacer(Modifier.shadow(2.dp, CircleShape).background(selectedFill, CircleShape).atlasReflection(CircleShape))
+            tabs.forEachIndexed { i, key ->
+                val label = when (key) {
+                    "Overview" -> stringResource(R.string.place_tab_overview)
+                    "Reviews" -> stringResource(R.string.place_tab_reviews)
+                    "Photos" -> stringResource(R.string.place_tab_photos)
+                    "Updates" -> stringResource(R.string.place_updates)
+                    "Menu" -> menuTabName ?: stringResource(R.string.place_tab_menu)
+                    else -> key
+                }
+                val active = selected == i
+                Box(Modifier.clip(CircleShape)
+                    .dpadHighlight(CircleShape)
+                    .selectable(active, role = androidx.compose.ui.semantics.Role.Tab) { onSelect(key) }
+                    .heightIn(min = 44.dp).padding(horizontal = 13.dp),
+                    contentAlignment = Alignment.Center) {
+                    Text(label, color = if (active) MaterialTheme.colorScheme.primary else ink,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                        style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
+                }
             }
-            val active = selected == i
-            val segment = CircleShape
-            Box(Modifier.clip(segment)
-                .background(if (active) AtlasControls.direction else Color.Transparent)
-                .dpadHighlight(segment)
-                .selectable(active, role = androidx.compose.ui.semantics.Role.Tab) { onSelect(key) }
-                .heightIn(min = 44.dp).padding(horizontal = 13.dp),
-                contentAlignment = Alignment.Center) {
-                Text(label, color = if (active) Color.White else ink,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                    style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
+        },
+    ) { children, constraints ->
+        // The scroll viewport sets the minimum width. Longer labels may exceed their equal share.
+        val gap = 2.dp.roundToPx()
+        val available = (constraints.minWidth - gap * tabs.lastIndex).coerceAtLeast(0)
+        val edges = IntArray(tabs.size + 1)
+        val labels = List(tabs.size) { i ->
+            val slot = available / tabs.size + if (i < available % tabs.size) 1 else 0
+            children[i + 1].measure(constraints.copy(minWidth = slot)).also {
+                edges[i + 1] = edges[i] + it.width + gap
             }
+        }
+        val height = labels.maxOf { it.height }
+        // Read the animation in layout so the labels and place content stay composed.
+        val index = selection.value.coerceIn(0f, tabs.lastIndex.toFloat())
+        val start = placeTabEdge(edges, index)
+        val end = placeTabEdge(edges, index + 1f) - gap
+        val pill = children.first().measure(Constraints.fixed(end - start, height))
+        layout(edges.last() - gap, height) {
+            pill.placeRelative(start, 0)
+            labels.forEachIndexed { i, label -> label.placeRelative(edges[i], (height - label.height) / 2) }
         }
     }
 }

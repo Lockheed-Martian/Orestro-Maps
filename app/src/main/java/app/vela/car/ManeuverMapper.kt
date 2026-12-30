@@ -236,10 +236,8 @@ object ManeuverMapper {
     internal fun thenShown(gapM: Double, distanceToNext: Double, laneShow: Double = app.vela.ui.nav.LANE_SHOW_M): Boolean =
         app.vela.core.nav.TurnCard.carThenShown(gapM, distanceToNext, laneShow)
 
-    /** The turn card's color: Google's car card is #006D6F on the Desktop Head Unit, and the host
-     *  draws an app's card color about 20% darker, so this is that teal lifted to land on it. The
-     *  host may still override it for contrast. */
-    val TURN_CARD: CarColor = CarColor.createCustom(0xFF008A8B.toInt(), 0xFF008A8B.toInt())
+    /** Keep the white maneuver glyphs legible in both themes. The host can override these colors. */
+    val TURN_CARD: CarColor = CarColor.createCustom(0xFF25272D.toInt(), 0xFF1D1F24.toInt())
 
     /** A per-STEP [TravelEstimate] (distance + time to the NEXT maneuver) for Trip.addStep — the host's
      *  navigation data channel (cluster/rail). Time is a rough proportional estimate; the host mainly

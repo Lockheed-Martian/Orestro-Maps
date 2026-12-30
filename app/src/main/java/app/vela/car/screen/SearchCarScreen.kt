@@ -3,10 +3,12 @@ package app.vela.car.screen
 import androidx.car.app.CarContext
 import androidx.car.app.Screen
 import androidx.car.app.model.Action
+import androidx.car.app.model.CarIcon
 import androidx.car.app.model.ItemList
 import androidx.car.app.model.Row
 import androidx.car.app.model.Template
 import androidx.car.app.model.SearchTemplate
+import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
@@ -20,6 +22,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import app.vela.data.ContactAddresses
 import app.vela.car.appString
+import app.vela.ui.map.PoiIcons
 
 /** Destination search on the car. While typing, the provider's AUTOCOMPLETE ([app.vela.core.data.MapDataSource.suggest],
  *  one small request) answers, biased to the last known location; the full
@@ -71,19 +74,21 @@ class SearchCarScreen(
         }
         // With nothing typed the list is the destinations, as Google's car search opens on its
         // Recent tab: the keyboard waits for a tap on the box so they can be seen.
-        val landing = if (initialQuery == null) MainCarScreen.destinations(deps) else emptyList()
+        val landing = if (initialQuery == null) carDestinations(carContext, deps) else emptyList()
         val builder = SearchTemplate.Builder(callback)
             .setHeaderAction(Action.BACK)
+            .setSearchHint(carContext.appString(app.vela.R.string.search_placeholder))
             .setShowKeyboardByDefault(initialQuery == null && landing.isEmpty())
         initialQuery?.let { builder.setInitialSearchText(it) }
         if (searching) {
             builder.setLoading(true)
         } else {
             val list = ItemList.Builder()
+            val here = deps.mapRenderer(carContext).lastFix()
             if (results.isEmpty() && contacts.isEmpty() && queries.isEmpty() && typed.isBlank() && landing.isNotEmpty()) {
                 landing.take(LANDING_ROWS - 1).forEach { d ->
                     list.addItem(
-                        MainCarScreen.destinationRow(carContext, d, browsable = false) {
+                        d.row(carContext, here, browsable = false) {
                             screenManager.push(RoutePreviewCarScreen(carContext, deps, d.name, d.location, address = d.address))
                         },
                     )
@@ -91,6 +96,7 @@ class SearchCarScreen(
                 list.addItem(
                     Row.Builder()
                         .setTitle(carContext.appString(app.vela.R.string.car_more_nearby))
+                        .badge(carContext, app.vela.R.drawable.ic_car_search)
                         .setOnClickListener { screenManager.push(NearbyCarScreen(carContext, deps)) }
                         .build(),
                 )
@@ -114,7 +120,12 @@ class SearchCarScreen(
                     list.addItem(
                         Row.Builder()
                             .setTitle(p.name)
-                            .apply { p.address?.let { addText(it) } }
+                            .apply {
+                                PoiIcons.groupMarker(carContext, PoiIcons.groupFor(p))?.let { marker ->
+                                    setImage(CarIcon.Builder(IconCompat.createWithBitmap(marker)).build(), Row.IMAGE_TYPE_SMALL)
+                                }
+                            }
+                            .placeDetails(p.name, p.address, p.location, here)
                             // A gas station's price on its own line (Google's in the US, the UK
                             // government's Fuel Finder in the UK, SPEC 5.8).
                             .apply { p.fuelPrice?.let { addText(it) } }
@@ -130,6 +141,7 @@ class SearchCarScreen(
                     list.addItem(
                         Row.Builder()
                             .setTitle(q)
+                            .badge(carContext, app.vela.R.drawable.ic_car_search)
                             .addText(carContext.appString(app.vela.R.string.car_search))
                             .setOnClickListener { runSearch(q, submit = true) }
                             .build(),

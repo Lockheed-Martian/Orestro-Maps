@@ -6,6 +6,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -210,10 +211,14 @@ fun StepsSheet(
     // so the card still hugs the rows ahead. Starts at the full cap (no clamp on the first measure),
     // then is set to exactly viewport - rowsAhead from that measure, so the list cannot scroll down
     // into blank space.
-    val capPx = with(LocalDensity.current) { (maxListHeight ?: (LocalConfiguration.current.screenHeightDp * 0.5f).dp).toPx() }.roundToInt()
-    var tailPx by remember { mutableIntStateOf(-1) }
-    // Last known blank below the rows ahead (px), kept while the landing row is scrolled out of view.
-    val hiddenPx = remember { intArrayOf(0) }
+    val config = LocalConfiguration.current
+    val listCap = maxListHeight ?: (config.screenHeightDp * 0.5f).dp
+    val capPx = with(density) { listCap.roundToPx() }
+    // A fold can change both the row heights and the available viewport. Reserve the new
+    // full spacer on its first measure so the list never clamps back into passed steps.
+    // Keep listState itself so a driver reading farther down retains their chosen step.
+    var tailPx by remember(capPx, config.screenWidthDp, density.fontScale) { mutableIntStateOf(-1) }
+    val hiddenPx = remember(capPx, config.screenWidthDp, density.fontScale) { intArrayOf(0) }
     // The driver passes a turn with the sheet open: if the list was resting on the old current step,
     // follow to the new one (one frame later, once the tail spacer has grown to allow it). A list the
     // user scrolled elsewhere is left alone. With a stops row this is a no-op: the row keeps its key
@@ -304,7 +309,7 @@ fun StepsSheet(
                                 formatDuration(etaSeconds) + "  ·  " + formatDistance(distanceMeters) +
                                     if (hasLiveTraffic) "  ·  " + stringResource(R.string.steps_live_traffic) else "",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = if (hasLiveTraffic) SheetPalette.TrafficGreen else dim,
+                                color = if (hasLiveTraffic) SheetPalette.statusGreen(dark) else dim,
                             )
                         }
                         app.vela.ui.place.HeaderCircleButton(Sym.Close, stringResource(R.string.steps_close_cd), dim, dim, onClick = dismiss)
@@ -348,10 +353,10 @@ fun StepsSheet(
                                     val h = (natural - drag.value - enterPx.value).roundToInt().coerceIn(0, natural)
                                     layout(p.width, h) { p.place(0, 0) }
                                 }
-                                .padding(start = 20.dp, end = 8.dp, bottom = 8.dp)
+                                .padding(NavListInsets)
                             else Modifier,
                         )
-                        .heightIn(max = maxListHeight ?: (LocalConfiguration.current.screenHeightDp * 0.5f).dp)
+                        .heightIn(max = listCap)
                         .nestedScroll(dismissConn),
                     state = listState,
                 ) {
@@ -427,6 +432,29 @@ fun NavStepsPreview(
     }
 }
 
+// The drag preview and the open list need the same margins and text column.
+internal val NavListInsets = PaddingValues(start = 12.dp, end = 12.dp, bottom = 8.dp)
+private val stepIconSize = 36.dp
+private val stepIconGap = 12.dp
+private val stepInset = 8.dp
+
+@Composable
+internal fun StepActionIcon(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.primary) {
+    Box(Modifier.size(stepIconSize), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+    }
+    Spacer(Modifier.width(stepIconGap))
+}
+
+@Composable
+internal fun StepDivider(dim: Color) {
+    HorizontalDivider(
+        Modifier.padding(start = stepInset + stepIconSize + stepIconGap, end = stepInset),
+        thickness = 0.5.dp,
+        color = dim.copy(alpha = 0.24f),
+    )
+}
+
 /** The stops still ahead on the drive, above the step list (issue #402): a pin glyph, the names
  *  in order, and Edit stops, which opens the same stops editor the chooser uses (reorder, remove,
  *  add; one replan on Done). Same padding grammar as [StepRow] so it reads as part of the list;
@@ -454,7 +482,7 @@ fun NavStopsRow(
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = ink)
             Text(
                 if (stops.isEmpty()) stringResource(R.string.nav_edit_route_hint) else stops.joinToString(" · "),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
                 color = dim,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -489,9 +517,10 @@ fun NavStopsRow(
         androidx.compose.foundation.layout.BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
-                .dpadHighlight(RoundedCornerShape(12.dp))
+                .dpadHighlight(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(18.dp))
                 .clickable(onClick = onEdit)
-                .padding(top = 10.dp, bottom = 10.dp, end = 12.dp),
+                .padding(horizontal = stepInset, vertical = 10.dp),
         ) {
             val measurer = androidx.compose.ui.text.rememberTextMeasurer()
             val density = androidx.compose.ui.platform.LocalDensity.current
@@ -501,12 +530,11 @@ fun NavStopsRow(
                 measurer.measure(title, titleStyle).size.width +
                     measurer.measure(editLabel, labelStyle).size.width +
                     (if (showRemove) measurer.measure(removeLabel, labelStyle).size.width + 24.dp.roundToPx() else 0) +
-                    (28 + 14 + 8).dp.roundToPx()
+                    (stepIconSize + stepIconGap + 8.dp).roundToPx()
             }
             if (needed <= constraints.maxWidth) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Sym.Place, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
-                    Spacer(Modifier.width(14.dp))
+                    StepActionIcon(Sym.Place)
                     info(Modifier.weight(1f))
                     Spacer(Modifier.width(8.dp))
                     actions()
@@ -514,8 +542,7 @@ fun NavStopsRow(
             } else {
                 Column(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Sym.Place, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
-                        Spacer(Modifier.width(14.dp))
+                        StepActionIcon(Sym.Place)
                         info(Modifier.weight(1f))
                     }
                     Row(
@@ -526,7 +553,7 @@ fun NavStopsRow(
                 }
             }
         }
-        HorizontalDivider(color = dim.copy(alpha = 0.25f))
+        StepDivider(dim)
     }
     if (confirmRemove && onRemoveNext != null && stops.isNotEmpty()) {
         app.vela.ui.VelaDialog(
@@ -553,17 +580,12 @@ fun StopDividerRow(name: String, modifier: Modifier = Modifier, passed: Boolean 
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(accent.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
-                .padding(top = 10.dp, bottom = 10.dp, start = 4.dp, end = 12.dp),
+                .padding(vertical = 6.dp)
+                .background(accent.copy(alpha = 0.10f), RoundedCornerShape(18.dp))
+                .padding(horizontal = stepInset, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                Sym.Place,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(28.dp),
-            )
-            Spacer(Modifier.width(14.dp))
+            StepActionIcon(Sym.Place, accent)
             Text(
                 if (name.isBlank()) stringResource(R.string.steps_stop) else stringResource(R.string.steps_stop_at, name),
                 style = MaterialTheme.typography.titleSmall,
@@ -600,7 +622,8 @@ fun StepRow(
     // Signs, lanes and the lane hint carry their own colors; fade them instead.
     val fade = if (passed) Modifier.alpha(PASSED_ALPHA) else Modifier
     val shape = RoundedCornerShape(18.dp)
-    val tint = if (highlighted || active) MaterialTheme.colorScheme.primary.copy(alpha = 0.105f) else Color.Transparent
+    val accent = MaterialTheme.colorScheme.primary
+    val tint = if (highlighted || active) accent.copy(alpha = if (dark) 0.16f else 0.105f) else Color.Transparent
     Column(modifier) {
                     Row(
                         Modifier
@@ -611,25 +634,26 @@ fun StepRow(
                             // and the preview and expanded sheet keep identical step heights.
                             .padding(vertical = 6.dp)
                             .background(tint, shape)
-                            .padding(vertical = 6.dp, horizontal = 9.dp),
+                            .padding(vertical = 6.dp, horizontal = stepInset),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
-                            Modifier.size(38.dp).background(
-                                if (active && !passed) MaterialTheme.colorScheme.primary else SheetPalette.row(dark),
+                            Modifier.size(stepIconSize).background(
+                                if (active && !passed) accent else SheetPalette.row(dark),
                                 androidx.compose.foundation.shape.CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(maneuverIconFor(m), contentDescription = null,
                                 tint = if (active && !passed) MaterialTheme.colorScheme.onPrimary else ink,
-                                modifier = Modifier.size(25.dp))
+                                modifier = Modifier.size(24.dp))
                         }
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(stepIconGap))
                         Column(Modifier.weight(1f)) {
                             val continueLabel = stringResource(R.string.steps_continue)
+                            val instruction = romanize(m.instruction.ifEmpty { continueLabel })
                             Text(
-                                m.instruction.ifEmpty { continueLabel }.let { romanize(it) },
-                                style = MaterialTheme.typography.bodyLarge,
+                                roadNames(instruction),
+                                style = MaterialTheme.typography.bodyLarge.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                                 color = ink,
                             )
@@ -658,8 +682,12 @@ fun StepRow(
                             // the raw street name under a full address is noise. Keep it only when
                             // there's no name/address at all (it's then the only locator we have).
                             if (m.type != ManeuverType.ARRIVE || (destName.isNullOrBlank() && destAddress.isNullOrBlank())) {
-                                m.road?.let {
-                                    Text(romanize(it), style = MaterialTheme.typography.bodySmall, color = dim)
+                                // Only show a subtitle when the instruction doesn't already name this road.
+                                val road = m.road?.let(romanize)?.trim()
+                                if (!road.isNullOrEmpty() && !instruction.equals(road, ignoreCase = true) &&
+                                    !instruction.endsWith(" $road", ignoreCase = true)
+                                ) {
+                                    Text(roadNames(road), style = MaterialTheme.typography.bodySmall, color = dim)
                                 }
                             }
                             if (m.lanes.isNotEmpty()) {
@@ -677,13 +705,14 @@ fun StepRow(
                         if (m.distanceMeters > 0) {
                             Text(
                                 formatDistance(m.distanceMeters),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = dim,
-                                modifier = Modifier.padding(start = 8.dp, end = 8.dp),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (active) ink else dim,
+                                modifier = Modifier.padding(start = 8.dp),
                             )
                         }
                     }
-                    HorizontalDivider(Modifier.padding(start = 54.dp), thickness = 0.5.dp, color = dim.copy(alpha = 0.24f))
+                    StepDivider(dim)
     }
 }
 

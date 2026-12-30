@@ -400,6 +400,8 @@ data class MapUiState(
     val showPsdsTip: Boolean = false,
     /** The no-fix tip should point at network location: the phone has none switched on. */
     val tipNetworkLocation: Boolean = false,
+    /** The submitted words for these pins. A list title or a draft in the field is not a search. */
+    val resultsQuery: String? = null,
     val showSearchThisArea: Boolean = false,
     val showSteps: Boolean = false,
     val previewStepIndex: Int? = null,
@@ -481,6 +483,11 @@ data class MapUiState(
     val poiPackRegions: List<app.vela.offline.RoutingRegion> = emptyList(), // the pack catalog (revs/deltas)
     val poiPackInstalledRevs: Map<String, Int> = emptyMap(),                // installed pack revision per region
 ) {
+    internal val canSearchThisArea: Boolean get() =
+        results.isNotEmpty() && selected == null && !searching && !navigating &&
+            openListId == null && pendingImport == null && alongRouteDest == null &&
+            !resultsQuery.isNullOrBlank() && resultsQuery == query.trim()
+
     /** The drive bar's traffic grade, of the trip still ahead ([app.vela.core.nav.TripTraffic],
      *  the car's too): none (a white arrival time) when the traffic is stale. */
     val etaTraffic: app.vela.core.model.TrafficGrade? get() = tripTraffic().grade
@@ -1642,7 +1649,7 @@ class MapViewModel @Inject constructor(
      *  (the calibrated search endpoint plus Photon and the local address pack).
      *  Best-effort, and a stale response is dropped if the query moved on. */
     fun onQueryChange(q: String) {
-        _state.update { it.copy(query = q) }
+        _state.update { it.copy(query = q, showSearchThisArea = false) }
         suggestJob?.cancel()
         val term = q.trim()
         if (term.length < 2) {
@@ -1980,7 +1987,7 @@ class MapViewModel @Inject constructor(
                 it.copy(
                     query = "", results = emptyList(), suggestions = emptyList(), querySuggestions = emptyList(), localSuggestions = emptyList(),
                     selected = backToTrip, alongRouteDest = null, directionsOpen = true,
-                    resultsCollapsed = false, showSearchThisArea = false,
+                    resultsCollapsed = false, resultsQuery = null, showSearchThisArea = false,
                 )
             }
             return
@@ -1988,7 +1995,7 @@ class MapViewModel @Inject constructor(
         _state.update {
             it.copy(
                 query = "", results = emptyList(), suggestions = emptyList(), querySuggestions = emptyList(), localSuggestions = emptyList(), selected = null,
-                resultsCollapsed = false, showSearchThisArea = false, openListId = null, pendingImport = null, openNowAuto = null,
+                resultsCollapsed = false, resultsQuery = null, showSearchThisArea = false, openListId = null, pendingImport = null, openNowAuto = null,
             )
         }
     }
@@ -2797,6 +2804,8 @@ class MapViewModel @Inject constructor(
     private var narrowedTo: DoubleArray? = null
 
     fun searchThisArea() {
+        val s = _state.value
+        if (!s.showSearchThisArea || !s.resultsCollapsed || !s.canSearchThisArea) return
         val here = plausibleBias(mapCenter)
         // The results are narrowed to this view (AreaNarrow), and the camera's remembered center
         // becomes this view's: with the old one the map flew back to where the first search was
@@ -2811,7 +2820,7 @@ class MapViewModel @Inject constructor(
         // A list a pan minimized stays down until this search answers (#891): opened at once,
         // with the old results still in it, the map framed the old area first and then the new.
         // A list with Open now on, by the default or by hand, keeps it in the new area (#1027).
-        runSearch(_state.value.query.trim(), here, expand = false, keepOpenNow = _state.value.openNowAuto != null)
+        runSearch(s.query.trim(), here, expand = false, keepOpenNow = s.openNowAuto != null)
         val job = searchJob
         viewModelScope.launch {
             job?.join()
@@ -2916,8 +2925,9 @@ class MapViewModel @Inject constructor(
             draggedAtMs = android.os.SystemClock.elapsedRealtime()
         }
         maybeOfferRouting()
-        if (_state.value.results.isNotEmpty() && _state.value.selected == null) {
-            _state.update { it.copy(showSearchThisArea = true) }
+        _state.update {
+            val offer = it.canSearchThisArea
+            if (it.showSearchThisArea == offer) it else it.copy(showSearchThisArea = offer)
         }
         warmWebViewsWhenQuiet()
     }
@@ -3289,10 +3299,12 @@ class MapViewModel @Inject constructor(
         // Since 2026-09-23 there is no page warm-up at all: a tap's photos and reviews are single
         // RPCs, and the hidden pages load only for "More photos", the All reviews page or a
         // details fetch the search reply could not answer.
+        // The "Open now" request may contain extra words absent from the search field.
+        val submitted = openNowBase ?: q
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
             // A fresh typed search leaves any along-route browse: picks open places normally again.
-            _state.update { it.copy(openListId = null, searching = true, suggestions = emptyList(), querySuggestions = emptyList(), localSuggestions = emptyList(), showSearchThisArea = false, resultsCollapsed = if (expand) false else it.resultsCollapsed, alongRouteDest = null) }
+            _state.update { it.copy(openListId = null, resultsQuery = null, searching = true, suggestions = emptyList(), querySuggestions = emptyList(), localSuggestions = emptyList(), showSearchThisArea = false, resultsCollapsed = if (expand) false else it.resultsCollapsed, alongRouteDest = null) }
             // A pasted Google Maps SHARE LINK: try the shared-list import (issue #1). The link
             // resolves keylessly to the list's places, each carrying the owner's note; they land
             // as results (title in the bar) and each is savable/openable like any search hit.
@@ -3404,7 +3416,7 @@ class MapViewModel @Inject constructor(
                         // No "Offline results" banner — the quiet offline indicator (globe-slash + the
                         // grayed "Offline" in the search bar) already says we're offline.
                         offline.isNotEmpty() ->
-                            it.copy(results = shownFromYou(it, offline), selected = if (it.pickingOrigin || it.pickingDest || it.pickingStop) it.selected else null, status = null, searching = false)
+                            it.copy(results = shownFromYou(it, offline), resultsQuery = submitted, selected = if (it.pickingOrigin || it.pickingDest || it.pickingStop) it.selected else null, status = null, searching = false)
                         // Has a downloaded area but nothing matched — don't tell them to download again.
                         haveArea ->
                             it.copy(results = emptyList(), status = appContext.getString(R.string.mapvm_offline_no_match, q), searching = false)
@@ -3480,7 +3492,7 @@ class MapViewModel @Inject constructor(
                     android.util.Log.i("VelaSearch", "far view: ${homeHits.size} name match(es) near you replace ${res.places.size} far result(s)")
                     _state.update {
                         it.copy(
-                            results = shownFromYou(it, homeHits), selected = if (it.pickingOrigin || it.pickingDest || it.pickingStop) it.selected else null,
+                            results = shownFromYou(it, homeHits), resultsQuery = submitted, selected = if (it.pickingOrigin || it.pickingDest || it.pickingStop) it.selected else null,
                             status = null, searching = false, offline = false, resultsMoreQuery = null, resultsLoadingMore = false, resultsBranches = false, resultsBranchesLoaded = false,
                         )
                     }
@@ -3559,7 +3571,7 @@ class MapViewModel @Inject constructor(
                         // `offline` latched until relaunch; seen on-device 2026-07-09).
                         it.copy(
                             // Rows that ARE the typed address come nearest-first, ahead of everything else.
-                            results = shownFromYou(it, soon?.places ?: listed), selected = if (it.pickingOrigin || it.pickingDest || it.pickingStop) it.selected else null, status = null, searching = false, offline = false,
+                            results = shownFromYou(it, soon?.places ?: listed), resultsQuery = submitted, selected = if (it.pickingOrigin || it.pickingDest || it.pickingStop) it.selected else null, status = null, searching = false, offline = false,
                             // The chip opens on unless nothing at all is open or opening soon.
                             // The mark was set as the search started; a chip turned off meanwhile stays off.
                             openNowAuto = if (soon == null) it.openNowAuto else it.openNowAuto.takeIf { soon.kept > 0 },
@@ -3602,7 +3614,7 @@ class MapViewModel @Inject constructor(
                     val offline = offlineSearch(plain ?: q, near)
                     _state.update {
                         if (offline.isNotEmpty())
-                            it.copy(results = shownFromYou(it, offline), selected = if (it.pickingOrigin || it.pickingDest || it.pickingStop) it.selected else null, status = null, searching = false, offline = false)
+                            it.copy(results = shownFromYou(it, offline), resultsQuery = submitted, selected = if (it.pickingOrigin || it.pickingDest || it.pickingStop) it.selected else null, status = null, searching = false, offline = false)
                         else
                             it.copy(
                                 results = emptyList(), selected = if (it.pickingOrigin || it.pickingDest || it.pickingStop) it.selected else null, searching = false, offline = false,
@@ -3623,7 +3635,7 @@ class MapViewModel @Inject constructor(
                 // as the straight-offline branch so an address still resolves when the scrape times out).
                 val offline = offlineSearch(q, near)
                 if (offline.isNotEmpty()) {
-                    _state.update { it.copy(results = shownFromYou(it, offline), selected = if (it.pickingOrigin || it.pickingDest || it.pickingStop) it.selected else null, status = null, searching = false) }
+                    _state.update { it.copy(results = shownFromYou(it, offline), resultsQuery = submitted, selected = if (it.pickingOrigin || it.pickingDest || it.pickingStop) it.selected else null, status = null, searching = false) }
                 } else if (isConnectivityError(e)) {
                     // A dead connection: if there's a downloaded area the query just didn't match it, else
                     // point the user at the offline download instead of a raw "Unable to resolve host".

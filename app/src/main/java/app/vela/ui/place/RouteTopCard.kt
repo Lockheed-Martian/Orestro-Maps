@@ -28,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -36,6 +38,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.vela.R
 import app.vela.ui.dpadHighlight
@@ -251,7 +254,7 @@ private fun EndpointRow(
                         // has to say what tapping it does, or a screen reader just reads a place
                         // name with no hint that it is an edit control.
                         .semantics { contentDescription = editLabel }
-                        .clickable { onClick() }
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { onClick() }
                 } else Modifier,
             ),
     ) {
@@ -262,7 +265,7 @@ private fun EndpointRow(
             style = if (bold) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
             fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
             color = textColor,
-            maxLines = 1,
+            maxLines = if (bold) 2 else 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
@@ -397,7 +400,16 @@ private fun LinkTripDialog(link: LinkTrip.View, ask: Int) {
 @Composable
 private fun ConnectorRow(dim: Color) {
     HorizontalDivider(
-        modifier = Modifier.padding(start = GLYPH_RAIL + 8.dp, end = 6.dp),
+        // Connect the two endpoint marks without adding height to the itinerary.
+        modifier = Modifier.drawBehind {
+            val inset = GLYPH_RAIL.toPx() / 2
+            val x = if (layoutDirection == LayoutDirection.Ltr) inset else size.width - inset
+            val spacing = 5.dp.toPx()
+            val color = dim.copy(alpha = .55f)
+            for (i in -2..2) {
+                drawCircle(color, 1.1.dp.toPx(), Offset(x, center.y + i * spacing))
+            }
+        }.padding(start = GLYPH_RAIL + 8.dp, end = 6.dp),
         color = dim.copy(alpha = .18f),
         thickness = .5.dp,
     )

@@ -1,5 +1,6 @@
 package app.vela.ui.map
 
+import app.vela.ui.theme.atlasReflection
 import androidx.compose.ui.draw.alpha
 
 import androidx.compose.foundation.Canvas
@@ -118,7 +119,7 @@ private fun LayerSheetContent(vm: MapViewModel, onClose: () -> Unit, height: and
                 style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             IconButton(onClick = onClose, modifier = Modifier.size(48.dp).dpadHighlight(CircleShape)) {
                 Box(Modifier.size(38.dp).shadow(2.dp, CircleShape)
-                    .background(MaterialTheme.colorScheme.surface, CircleShape),
+                    .background(MaterialTheme.colorScheme.surface, CircleShape).atlasReflection(CircleShape),
                     contentAlignment = Alignment.Center) {
                     Icon(Sym.Close, stringResource(R.string.place_close), Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
                 }
@@ -296,25 +297,28 @@ private fun TileRows(tiles: List<Tile>) {
 
 @Composable
 private fun LayerTile(tile: Tile, modifier: Modifier) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(18.dp)
     val scheme = MaterialTheme.colorScheme
     Column(
         modifier.then(if (tile.focus != null) Modifier.focusRequester(tile.focus) else Modifier)
             .dpadHighlight(shape).clip(shape)
-            .background(if (scheme.background == scheme.surface) scheme.surfaceContainer else scheme.surface)
-            .then(if (tile.on) Modifier.border(2.dp, scheme.primary, shape) else Modifier)
             .semantics { selected = tile.on; role = Role.RadioButton }
             .dpadClickable(onClick = tile.onClick),
     ) {
-        Box(Modifier.fillMaxWidth().height(60.dp).clip(androidx.compose.ui.graphics.RectangleShape)) {
+        // Keep the outline on the artwork so a two-line label never stretches it.
+        Box(Modifier.fillMaxWidth().height(72.dp)
+            .border(if (tile.on) 2.5.dp else .5.dp,
+                if (tile.on) scheme.primary else scheme.onSurface.copy(alpha = .15f), shape)
+            .padding(if (tile.on) 4.dp else 0.dp)
+            .clip(if (tile.on) RoundedCornerShape(14.dp) else shape)) {
             tile.picture()
-            if (tile.on) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(23.dp)
-                .background(scheme.primary, CircleShape).border(1.5.dp, scheme.surface, CircleShape),
+            if (tile.on) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(23.dp)
+                .background(scheme.primary, CircleShape).border(1.5.dp, scheme.onPrimary, CircleShape),
                 contentAlignment = Alignment.Center) {
                 Icon(Sym.Check, null, Modifier.size(16.dp), tint = scheme.onPrimary)
             }
         }
-        Text(tile.label, Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 7.dp),
+        Text(tile.label, Modifier.fillMaxWidth().padding(horizontal = 2.dp).padding(top = 5.dp, bottom = 3.dp),
             style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center,
             fontWeight = if (tile.on) FontWeight.SemiBold else FontWeight.Medium,
             color = if (tile.on) scheme.primary else scheme.onSurface)
@@ -394,7 +398,7 @@ private fun MapPreview(palette: LookPalette) {
         drawRect(palette.land)
         drawOval(palette.water, Offset(.58f * w, -.7f * h), Size(w, 1.35f * h))
         rotate(-18f) {
-            val unit = 20.dp.toPx()
+            val unit = 23.dp.toPx()
             val origin = center - Offset(unit * .5f, unit * .5f)
             val columns = (w / unit).toInt() + 1
             val rows = (h / unit).toInt() + 1

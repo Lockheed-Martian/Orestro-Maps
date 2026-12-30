@@ -9,6 +9,7 @@ import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Typeface
 import androidx.car.app.CarContext
 import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
@@ -154,11 +155,18 @@ class CarMapRenderer(
     // drive into the evening (user 2026-09-22, stock Pixel 9); requestRender re-applies it when
     // carContext.isDarkMode no longer matches.
     @Volatile private var themedNight: Boolean? = null
-    // The Vela puck (the same bitmap the phone draws, ui/map/navPuckBitmap), scaled to the screen
-    // once per size; the car used to draw its own green chevron (user: "not our pretty puck").
-    private var puckBitmap: android.graphics.Bitmap? = null
-    private var puckBitmapPx = 0
-    private var puckBitmapKey = "" // PuckStyle.key(): the icon can change mid-drive (PuckPicker)
+    // Normalized coordinates let every display size use one antialiased heading glyph.
+    private val headingPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val headingPath = Path().apply {
+        moveTo(-0.055f, -0.54f)
+        quadTo(0f, -0.65f, 0.055f, -0.54f)
+        lineTo(0.49f, 0.39f)
+        quadTo(0.53f, 0.49f, 0.42f, 0.45f)
+        lineTo(0f, 0.27f)
+        lineTo(-0.42f, 0.45f)
+        quadTo(-0.53f, 0.49f, -0.49f, 0.39f)
+        close()
+    }
     // The car, UFO, ship and duck as the phone's 3D models (Puck3D), the car's own instance,
     // for the icon in PuckStyle.key(); none for the arrow.
     private var puckModel: app.vela.ui.map.PuckModel? = null
@@ -174,10 +182,10 @@ class CarMapRenderer(
     private var flingVy = 0.0
 
     companion object {
-        private val PIN_FILL = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#ea4335") }
+        private val PIN_FILL = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(CarMapPalette.RED) }
         private val PIN_RING = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE }
         private val PIN_TEXT = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE; textAlign = Paint.Align.CENTER; isFakeBoldText = true
+            color = Color.WHITE; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD
         }
 
         /** A red disc with a white ring and a number: one result, on the map and on its row. */
@@ -197,13 +205,8 @@ class CarMapRenderer(
         }
 
         const val RECENTER_MS = 6000L // auto-recenter this long after a pan
-        // The road-name pill: the phone pill's surface colors (white or Google's dark gray, a gray edge).
-        private val ROAD_PILL_NIGHT = Color.parseColor("#303134")
-        private val ROAD_EDGE_NIGHT = Color.parseColor("#5F6368")
-        private val ROAD_EDGE_DAY = Color.parseColor("#DADCE0")
-        private val ROAD_TEXT_DAY = Color.parseColor("#202124")
         val LIMIT_INK = Color.parseColor("#111111")
-        val LIMIT_OVER = Color.parseColor("#e8514a") // the phone's over-the-limit red
+        val LIMIT_OVER = Color.parseColor(CarMapPalette.RED)
         private val COLOR_CAMERA = Color.parseColor("#8E24AA")
         private val COLOR_CROSSING = Color.parseColor("#37474F")
         private val COLOR_HUMP = Color.parseColor("#FFA000")
@@ -211,10 +214,6 @@ class CarMapRenderer(
         private val COLOR_CONGESTION_SEVERE = Color.parseColor("#9C1C1C")
         private val COLOR_CONGESTION_HEAVY = Color.parseColor("#D93025")
         private val COLOR_CONGESTION_MODERATE = Color.parseColor("#F9AB00")
-        private val COLOR_RB_LABEL_BG_NIGHT = Color.parseColor("#d91b1f2b")
-        private val COLOR_RB_LABEL_BG_DAY = Color.parseColor("#d9ffffff")
-        private val COLOR_RB_INK_NIGHT = Color.parseColor("#e8eaed")
-        private val COLOR_RB_INK_DAY = Color.parseColor("#202124")
         private val COLOR_RB_TRACK_NIGHT = Color.parseColor("#e62b3142")
         private val COLOR_RB_TRACK_DAY = Color.parseColor("#e6e1e5eb")
         private val COLOR_RB_TRACK_EDGE_NIGHT = Color.parseColor("#66ffffff")
@@ -313,9 +312,8 @@ class CarMapRenderer(
         const val ROUTE_PX = 20f
         const val DRIVEN_PX = 18f
         const val OTHER_ROUTE_PX = 14f
-        const val ROUTE_BLUE = "#1f6feb"
-        const val DRIVEN_GRAY = "#7b8494"
-        const val OTHER_GRAY = "#8a93a3"
+        const val DRIVEN_GRAY = "#757F91"
+        const val OTHER_GRAY = "#8299B8"
         const val PAUSED_LAVENDER = "#9c8ad6"
         /** Traffic grades 1 to 3 on the line ahead: moderate, heavy, severe. */
         val TRAFFIC_COLORS = listOf("#f9a825", "#e53935", "#8e1414")
@@ -563,23 +561,28 @@ class CarMapRenderer(
     }
 
     private val bubbleFill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val bubbleEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.parseColor("#33000000") }
-    private val bubbleText = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; isFakeBoldText = true }
+    private val bubbleEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val bubbleRect = RectF()
+    private val selectedTimeColor = Color.parseColor(CarMapPalette.ROUTE_BLUE)
+    private val bubbleText = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
 
     /** A time bubble over its point on the route, skipped where the host's cards cover it. */
-    private fun drawTimeBubble(canvas: Canvas, proj: CarProjector, b: TimeBubble) {
+    private fun drawTimeBubble(canvas: Canvas, proj: CarProjector, b: TimeBubble, palette: CarMapPalette) {
         val pt = project(proj, b.at) ?: return
         val k = scale()
         bubbleText.textSize = 24f * k
-        bubbleText.color = if (b.picked) Color.WHITE else Color.parseColor("#202124")
-        bubbleFill.color = if (b.picked) Color.parseColor("#1f6feb") else Color.WHITE
+        bubbleText.color = if (b.picked) Color.WHITE else palette.ink
+        bubbleFill.color = if (b.picked) selectedTimeColor else palette.surface
+        bubbleEdge.color = if (b.picked) 0xCCFFFFFF.toInt() else palette.edge
         bubbleEdge.strokeWidth = 2f * k
-        val w = bubbleText.measureText(b.label) + 28f * k
+        val w = bubbleText.measureText(b.label) + 32f * k
         val h = 40f * k
-        val r = android.graphics.RectF(pt.x - w / 2f, pt.y - h / 2f, pt.x + w / 2f, pt.y + h / 2f)
-        if (!android.graphics.RectF(framingArea()).contains(r)) return // half under a card reads as a stray
-        canvas.drawRoundRect(r, 9f * k, 9f * k, bubbleFill)
-        canvas.drawRoundRect(r, 9f * k, 9f * k, bubbleEdge)
+        val r = bubbleRect
+        r.set(pt.x - w / 2f, pt.y - h / 2f, pt.x + w / 2f, pt.y + h / 2f)
+        val area = framingArea()
+        if (r.left < area.left || r.top < area.top || r.right > area.right || r.bottom > area.bottom) return
+        canvas.drawRoundRect(r, h / 2f, h / 2f, bubbleFill)
+        canvas.drawRoundRect(r, h / 2f, h / 2f, bubbleEdge)
         val fm = bubbleText.fontMetrics
         canvas.drawText(b.label, pt.x, pt.y - (fm.ascent + fm.descent) / 2f, bubbleText)
     }
@@ -604,24 +607,22 @@ class CarMapRenderer(
     private val drivenPaint = strokePaint(DRIVEN_GRAY, DRIVEN_PX)
     private val otherRoutePaint = strokePaint(OTHER_GRAY, OTHER_ROUTE_PX)
     private val pausedPaint = strokePaint(PAUSED_LAVENDER, ROUTE_PX) // the phone's paused-drive lavender
-    private val pinFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#ea4335") }
     private val pinRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE }
     private val pinDot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val bgPaint = Paint().apply { color = Color.parseColor("#0f1420") }
     // Traffic colors (match the phone route line): free-flow blue → amber → red.
     private val trafficPaints = mapOf(
-        0 to strokePaint(ROUTE_BLUE, ROUTE_PX), // free-flowing, the phone route's blue; wider and darker like Google's car line (user 2026-10-15)
+        0 to strokePaint(CarMapPalette.ROUTE_BLUE, ROUTE_PX), // free-flowing
         1 to strokePaint(TRAFFIC_COLORS[0], ROUTE_PX), // moderate
         2 to strokePaint(TRAFFIC_COLORS[1], ROUTE_PX), // heavy
         3 to strokePaint(TRAFFIC_COLORS[2], ROUTE_PX), // severe
     )
-    private val badgeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#cc1b1f2b") }
+    private val badgeBg = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val badgeEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val badgeNum = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE; textAlign = Paint.Align.CENTER; textSize = 42f; isFakeBoldText = true
+        textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD
     }
-    private val badgeUnit = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#b9c0cc"); textAlign = Paint.Align.CENTER; textSize = 18f
-    }
+    private val badgeUnit = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val limitDisc = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val limitRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#d32f2f"); style = Paint.Style.STROKE; strokeWidth = 7f
@@ -672,6 +673,8 @@ class CarMapRenderer(
             else -> runCatching { carContext.isDarkMode }.getOrDefault(false)
         }
     }
+
+    private fun overlayPalette() = if (isNight()) CarMapPalette.NIGHT else CarMapPalette.DAY
 
     /** The live map's cover until its palette is on ([CarLiveMap]), light or dark as the map will
      *  be ([isNight]), so a day map does not load under a dark cover. */
@@ -1457,7 +1460,11 @@ class CarMapRenderer(
         val fm = attributionPaint.fontMetrics
         val x = vis.left + 13f * k
         val base = vis.bottom - 13f * k
-        creditBox[0] = x; creditBox[1] = base + fm.ascent; creditBox[2] = x + attributionPaint.measureText(ATTRIBUTION); creditBox[3] = base + fm.descent
+        val pad = attributionPaint.textSize * 0.25f
+        creditBox[0] = x - pad
+        creditBox[1] = base + fm.ascent - pad / 2f
+        creditBox[2] = x + attributionPaint.measureText(ATTRIBUTION) + pad
+        creditBox[3] = base + fm.descent + pad / 2f
         return creditBox
     }
 
@@ -1852,7 +1859,7 @@ class CarMapRenderer(
             shieldBoxes += r
             canvas.drawBitmap(bmp, r.left, r.top, shieldBlit)
             val light = app.vela.ui.map.RoadShields.lightText(sh.type)
-            shieldText.color = if (light) Color.WHITE else ROAD_TEXT_DAY
+            shieldText.color = if (light) Color.WHITE else CarMapPalette.DAY.ink
             val drop = if (light) app.vela.ui.map.RoadShields.INTERSTATE_TEXT_DROP * shieldText.textSize else 0f
             val fm = shieldText.fontMetrics
             canvas.drawText(sh.text, pt.x, pt.y - (fm.ascent + fm.descent) / 2f + drop, shieldText)
@@ -1971,18 +1978,10 @@ class CarMapRenderer(
                 val p = previewLine(preview)
                 runCatching { canvas.drawPath(pathOf(proj, p, p.indices), trafficPaints[0]!!) }
                 runCatching { drawDestination(canvas, proj, p.last()) }
-                for (b in previewBubbles) runCatching { drawTimeBubble(canvas, proj, b) }
             }
             // With no route, the plate cameras in view, as the phone's map shows them with no route.
             if (!state.navigating && preview == null) runCatching { drawPlatesInView(canvas, proj) }
-            if (!state.navigating) resultPins.forEachIndexed { i, at -> runCatching { drawResultPin(canvas, proj, at, i + 1) } }
-            drawRouteBarIfOn(canvas, state)
-            runCatching { drawPuck(canvas, proj, camUsed, tiltUsed, here) }
-            // The speed badge on the drive screen, the map-only landing and in a free drive, unless
-            // Settings > Navigation "Show speed and speed limit" is off (issue #625).
-            if ((state.navigating || driveScreen || signMoving) && app.vela.ui.SpeedDisplay.on.value) runCatching { drawSpeed(canvas) }
-            if (state.navigating) runCatching { drawRoadName(canvas) }
-            runCatching { drawAttribution(canvas) }
+            drawOverlays(canvas, proj, state, camUsed, tiltUsed, here, preview)
         } finally {
             runCatching { s.unlockCanvasAndPost(canvas) }
         }
@@ -1995,14 +1994,30 @@ class CarMapRenderer(
      */
     internal fun drawLiveOverlay(canvas: Canvas, proj: CarProjector, cam: CarCam, here: LatLng?) {
         frontClip = clipFor(cam)
-        val state = navSession.state.value
-        if (!state.navigating && previewRoute != null) for (b in previewBubbles) runCatching { drawTimeBubble(canvas, proj, b) }
-        if (!state.navigating) resultPins.forEachIndexed { i, at -> runCatching { drawResultPin(canvas, proj, at, i + 1) } }
-        drawRouteBarIfOn(canvas, state)
-        runCatching { drawPuck(canvas, proj, cam.bearing, cam.tilt, here) }
-        if ((state.navigating || driveScreen || signMoving) && app.vela.ui.SpeedDisplay.on.value) runCatching { drawSpeed(canvas) }
-        if (state.navigating) runCatching { drawRoadName(canvas) }
-        runCatching { drawAttribution(canvas) }
+        drawOverlays(canvas, proj, navSession.state.value, cam.bearing, cam.tilt, here, previewRoute)
+    }
+
+    /** Keep live projection and snapshot fallback in sync, including the palette for this frame. */
+    private fun drawOverlays(
+        canvas: Canvas, proj: CarProjector, state: NavSession.State, bearing: Double,
+        tilt: Double, here: LatLng?, preview: Route?,
+    ) {
+        val palette = overlayPalette()
+        if (!state.navigating) {
+            if (preview != null && preview.polyline.size >= 2) {
+                for (b in previewBubbles) runCatching { drawTimeBubble(canvas, proj, b, palette) }
+            }
+            resultPins.forEachIndexed { i, at -> runCatching { drawResultPin(canvas, proj, at, i + 1) } }
+        }
+        if (state.navigating && !overview && app.vela.ui.RouteBarPref.carOn.value) {
+            runCatching { drawRouteBar(canvas, state, palette) }
+        }
+        runCatching { drawPuck(canvas, proj, bearing, tilt, here) }
+        if ((state.navigating || driveScreen || signMoving) && app.vela.ui.SpeedDisplay.on.value) {
+            runCatching { drawSpeed(canvas, palette) }
+        }
+        if (state.navigating) runCatching { drawRoadName(canvas, palette) }
+        runCatching { drawAttribution(canvas, palette) }
     }
 
     /** What one live frame shows ([liveFrame]). [puck] is the arrow as drawn: on the route's drawn
@@ -2200,9 +2215,9 @@ class CarMapRenderer(
     }
     private var arrowsFor: ArrowsKey? = null
     private var arrows: List<app.vela.core.nav.TurnArrowGeometry.Arrow> = emptyList()
-    private val arrowEdge = strokePaint("#1A1470", ARROW_EDGE_PX)
+    private val arrowEdge = strokePaint(CarMapPalette.TURN_EDGE, ARROW_EDGE_PX)
     private val arrowBody = strokePaint("#FFFFFF", ARROW_BODY_PX)
-    private val headEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#1A1470"); style = Paint.Style.FILL }
+    private val headEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(CarMapPalette.TURN_EDGE); style = Paint.Style.FILL }
     private val headBody = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.FILL }
 
     private fun drawTurnArrows(canvas: Canvas, proj: CarProjector, st: NavSession.State) {
@@ -2249,7 +2264,7 @@ class CarMapRenderer(
         val pt = project(proj, at) ?: return
         val k = scale()
         pinRing.strokeWidth = DEST_RING * k
-        canvas.drawCircle(pt.x, pt.y, DEST_R * k, pinFill)
+        canvas.drawCircle(pt.x, pt.y, DEST_R * k, PIN_FILL)
         canvas.drawCircle(pt.x, pt.y, DEST_R * k, pinRing)
         canvas.drawCircle(pt.x, pt.y, DEST_DOT * k, pinDot)
     }
@@ -2296,57 +2311,54 @@ class CarMapRenderer(
         return p
     }
 
-    private val attributionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE; textSize = 11f; setShadowLayer(2f, 0f, 0f, Color.BLACK)
-    }
+    private val attributionPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val attributionFill = Paint(Paint.ANTI_ALIAS_FLAG)
 
     /** The ODbL credit, ours and only ours: the library's own overlay ([QuietSnapshotter]) printed
      *  every source's attribution string, which on this basemap is a line of tile-provider names
      *  (user 2026-09-21, "the watermark is wrong and says way more than just OpenStreetMap"). The
      *  phone map shows the same single line. Drawn in the corner area ([CarLiveMath.cornerArea]): the
      *  host's stable area where it is visible now, so a host's own cards don't cover it. */
-    private fun drawAttribution(canvas: Canvas) {
+    private fun drawAttribution(canvas: Canvas, palette: CarMapPalette) {
         val box = placeCredit()
-        canvas.drawText(ATTRIBUTION, box[0], box[3] - attributionPaint.fontMetrics.descent, attributionPaint)
+        val pad = attributionPaint.textSize * 0.25f
+        attributionFill.color = palette.surface
+        attributionPaint.color = palette.secondary
+        canvas.drawRoundRect(box[0], box[1], box[2], box[3], pad, pad, attributionFill)
+        val baseline = box[3] - pad / 2f - attributionPaint.descent()
+        canvas.drawText(ATTRIBUTION, box[0] + pad, baseline, attributionPaint)
     }
 
     private fun drawPuck(canvas: Canvas, proj: CarProjector, camUsed: Double, tiltDeg: Double, here: LatLng?) {
         puckDrawn = false
         if (here == null) return
         val pt = project(proj, here) ?: return
-        // The phone's puck bitmap (disc, shadow, chevron), turned by the heading against the
-        // camera's bearing: straight up in heading-up nav, by the course in a north-up view.
-        // PUCK_PX at the glance scale (CarScale.glance, 60 px at 160 dpi and on a 720 by 825 surface
-        // at 120 dpi), times Settings > Navigation > Puck size (PuckStyle), as on the phone.
         val px = puckPx()
-        val key = app.vela.ui.PuckStyle.key()
-        // The car, UFO, ship and duck stand on the road as the phone's do: its 3D models, drawn
-        // from the camera's tilt and the heading against the camera's bearing. Only the flat arrow
-        // lies on the road, squashed by the tilt (below).
-        val model = modelFor(key)
+        val style = app.vela.ui.PuckStyle
+        val model = if (style.shape.value == style.SHAPE_ARROW) null else modelFor(style.key())
         if (model != null) {
             val rel = CarLiveMath.normalize(heading - camUsed).toFloat()
             model.draw(canvas, pt.x, pt.y, px.toFloat(), app.vela.ui.map.PuckMesh.step(rel), app.vela.ui.map.PuckMesh.step(tiltDeg.toFloat()))
-            puckBox.set(pt.x - px / 2f, pt.y - px / 2f, pt.x + px / 2f, pt.y + px / 2f)
-            puckDrawn = true
-            return
+        } else {
+            // Follow the road's projected direction, but keep the disc circular at every tilt.
+            val turn = puckTurn(proj, camUsed, here, pt)
+            val white = style.whiteDisc()
+            val radius = px * 0.4f
+            canvas.save()
+            canvas.translate(pt.x, pt.y)
+            canvas.scale(radius, radius)
+            headingPaint.color = 0x38051429
+            canvas.drawCircle(0f, 0.05f, 1.045f, headingPaint)
+            headingPaint.color = if (white) CarMapPalette.HEADING_BLUE else Color.WHITE
+            canvas.drawCircle(0f, 0f, 1f, headingPaint)
+            headingPaint.color = if (white) Color.WHITE else CarMapPalette.HEADING_BLUE
+            canvas.drawCircle(0f, 0f, 0.89f, headingPaint)
+            canvas.rotate(turn.toFloat())
+            headingPaint.color = if (white) CarMapPalette.HEADING_BLUE else Color.WHITE
+            canvas.drawPath(headingPath, headingPaint)
+            canvas.restore()
         }
-        val bmp = puckBitmap?.takeIf { puckBitmapPx == px && puckBitmapKey == key } ?: android.graphics.Bitmap.createScaledBitmap(
-            app.vela.ui.map.navPuckBitmap(scale = 1f), px, px, true,
-        ).also { puckBitmap = it; puckBitmapPx = px; puckBitmapKey = key }
-        val turn = puckTurn(proj, camUsed, here, pt)
-        // Lying on the tilted road, as the phone's arrow does (its follow overlay): squashed on the
-        // screen's vertical by the cosine of the tilt, after the turn. The turn before the squash
-        // is chosen so the arrow still points along [turn] once squashed.
-        val squash = CarLiveMath.puckSquash(tiltDeg)
-        val before = CarLiveMath.turnBeforeSquash(turn, squash)
-        canvas.save()
-        canvas.scale(1f, squash.toFloat(), pt.x, pt.y)
-        canvas.rotate(before.toFloat(), pt.x, pt.y)
-        canvas.drawBitmap(bmp, pt.x - px / 2f, pt.y - px / 2f, dayBitmapPaint)
-        canvas.restore()
-        val halfH = px * squash.toFloat() / 2f
-        puckBox.set(pt.x - px / 2f, pt.y - halfH, pt.x + px / 2f, pt.y + halfH)
+        puckBox.set(pt.x - px / 2f, pt.y - px / 2f, pt.x + px / 2f, pt.y + px / 2f)
         puckDrawn = true
     }
 
@@ -2371,9 +2383,8 @@ class CarMapRenderer(
      *  under-turned the arrow whenever the camera was still easing onto a new heading. */
     private fun puckTurn(proj: CarProjector, camUsed: Double, here: LatLng, pt: PointF): Double {
         val aim = here.destinationPoint(PUCK_AIM_PX * metersPerPixel(here.lat), heading).let { proj.toScreen(it.lat, it.lng) }
-        return if (aim != null && hypot(aim.x - pt.x, aim.y - pt.y) >= 2f) {
-            Math.toDegrees(Math.atan2((aim.x - pt.x).toDouble(), (pt.y - aim.y).toDouble()))
-        } else heading - camUsed
+        return if (aim == null) heading - camUsed
+        else CarLiveMath.screenHeading(aim.x - pt.x, aim.y - pt.y, heading - camUsed)
     }
 
     /** Where the live map's overlay draws the arrow at [here] for the camera [cam]: x, y and
@@ -2400,7 +2411,7 @@ class CarMapRenderer(
      *  narrow map with the arrow low and to the right), it moves up above the arrow. During a drive
      *  with "Show upcoming speed limit changes" on, the next change and its distance sit left of
      *  the sign ([drawUpcoming]). */
-    private fun drawSpeed(canvas: Canvas) {
+    private fun drawSpeed(canvas: Canvas, palette: CarMapPalette) {
         val imperial = app.vela.ui.Units.imperial.value
         val v = if (imperial) speedMps * 2.236936 else speedMps * 3.6
         val num = v.roundToInt().coerceAtLeast(0)
@@ -2422,6 +2433,11 @@ class CarMapRenderer(
         val badge = app.vela.ui.CarSpeed.on.value
         val limit = speedLimitKmh?.let { (if (imperial) it / 1.609344 else it).roundToInt() }?.takeIf { it > 0 }
         if (!badge && limit == null) return
+        badgeBg.color = palette.surface
+        badgeNum.color = palette.ink
+        badgeUnit.color = palette.secondary
+        badgeEdge.color = palette.edge
+        badgeEdge.strokeWidth = 1.5f * k
         val rectSign = app.vela.core.nav.RegionRules.rectangleSpeedSign(app.vela.ui.Units.region, imperial)
         val hw = if (rectSign) 34f * k else 42f * k // the sign's half width and half height
         val hh = if (rectSign) 44f * k else 42f * k
@@ -2441,7 +2457,8 @@ class CarMapRenderer(
         cy = minOf(cy, CarLiveMath.clearOfCredit(left, cy - half, right, cy + half, placeCredit(), gap) - half)
         if (badge) {
             speedRect.set(cx - rad, cy - rad, cx + rad, cy + rad)
-            canvas.drawRoundRect(speedRect, 20f * k, 20f * k, badgeBg)
+            canvas.drawRoundRect(speedRect, 25f * k, 25f * k, badgeBg)
+            canvas.drawRoundRect(speedRect, 25f * k, 25f * k, badgeEdge)
             canvas.drawText(num.toString(), cx, cy + 6f * k, badgeNum)
             canvas.drawText(unit, cx, cy + 30f * k, badgeUnit)
         }
@@ -2499,15 +2516,12 @@ class CarMapRenderer(
         val padX = 6f * k
         speedRect.set(upX - tw * 0.5f - padX, cy + 22f * k, upX + tw * 0.5f + padX, cy + 44f * k)
         canvas.drawRoundRect(speedRect, 8f * k, 8f * k, badgeBg)
-        val ink = badgeUnit.color
-        badgeUnit.color = Color.WHITE
         canvas.drawText(distText, upX, cy + 38f * k, badgeUnit)
-        badgeUnit.color = ink
     }
 
     private val roadPill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val roadPillEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f }
-    private val roadText = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; isFakeBoldText = true }
+    private val roadText = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
     private val roadPillRect = RectF()
 
     /** The road you are on, in a pill centered on the bottom of [safeArea], level with the speed
@@ -2519,7 +2533,7 @@ class CarMapRenderer(
      *  bottom; in a drive the arrow's row leaves it [PILL_LOW] ([puckRowY]). Where it still does
      *  not fit and would touch the drawn arrow, it moves to the side of the arrow with more room,
      *  cut to fit there, and is left out when neither side has room for a short name. */
-    private fun drawRoadName(canvas: Canvas) {
+    private fun drawRoadName(canvas: Canvas, palette: CarMapPalette) {
         if (app.vela.ui.RoadLabel.mode.value == app.vela.ui.RoadLabel.OFF) return
         val ns = navSession.state.value
         val latin = app.vela.ui.nav.DriveNames.dict(voice?.roadNameLatin.orEmpty(), ns.route)
@@ -2549,11 +2563,8 @@ class CarMapRenderer(
         roadPillRect.set(cx - w / 2f, bottom - h, cx + w / 2f, bottom)
         val gap = PILL_GAP * k
         val drawnClear = RectF(puckBox.left - gap, puckBox.top - gap, puckBox.right + gap, puckBox.bottom + gap)
-        // The arrow's square: the flat arrow's box at any tilt, and a 3D model's own box. Tested
-        // against it, the pill keeps one place while the tilt eases.
         val half = puckBox.width() / 2f
-        val squareClear = RectF(drawnClear.left, puckBox.centerY() - half - gap, drawnClear.right, puckBox.centerY() + half + gap)
-        if (puckDrawn && RectF.intersects(roadPillRect, squareClear)) {
+        if (puckDrawn && RectF.intersects(roadPillRect, drawnClear)) {
             // Under the arrow, unless the credit would push it back up onto it.
             val under = CarLiveMath.pillUnderBottom(puckBox.centerY(), half, gap, h, bottom, vis.bottom - PILL_MIN * k)
             val underFits = !under.isNaN() &&
@@ -2561,7 +2572,7 @@ class CarMapRenderer(
             if (underFits) {
                 bottom = under
                 roadPillRect.set(cx - w / 2f, bottom - h, cx + w / 2f, bottom)
-            } else if (RectF.intersects(roadPillRect, drawnClear)) {
+            } else {
                 val leftRoom = puckBox.left - gap - minX
                 val rightRoom = maxX - (puckBox.right + gap)
                 val sideRoom = maxOf(leftRoom, rightRoom) - 2f * padX
@@ -2578,10 +2589,10 @@ class CarMapRenderer(
             roadPillRect.set(roadPillRect.left, lifted - h, roadPillRect.right, lifted)
             if (puckDrawn && RectF.intersects(roadPillRect, drawnClear)) return
         }
-        val night = isNight()
-        roadPill.color = if (night) ROAD_PILL_NIGHT else Color.WHITE
-        roadPillEdge.color = if (night) ROAD_EDGE_NIGHT else ROAD_EDGE_DAY
-        roadText.color = if (night) Color.WHITE else ROAD_TEXT_DAY
+        roadPill.color = palette.surface
+        roadPillEdge.color = palette.edge
+        roadPillEdge.strokeWidth = 1.5f * k
+        roadText.color = palette.ink
         canvas.drawRoundRect(roadPillRect, h / 2f, h / 2f, roadPill)
         canvas.drawRoundRect(roadPillRect, h / 2f, h / 2f, roadPillEdge)
         val fm = roadText.fontMetrics
@@ -2929,7 +2940,7 @@ class CarMapRenderer(
     private val routeBarStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val routeBarLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
-        isFakeBoldText = true
+        typeface = Typeface.DEFAULT_BOLD
     }
     private val routeBarLimitTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.BLACK
@@ -2994,18 +3005,10 @@ class CarMapRenderer(
         }
     }
 
-    /** The road-ahead bar during a drive, with "Road ahead bar" and its car switch on, out of the
-     *  overview: on the snapshots and over the live map alike. */
-    private fun drawRouteBarIfOn(canvas: Canvas, state: NavSession.State) {
-        if (!state.navigating || overview || !app.vela.ui.RouteBarPref.carOn.value) return
-        runCatching { drawRouteBar(canvas) }
-    }
-
     /** The road-ahead bar along the left edge of the corner area: traffic congestion bands, traffic
      *  lights and stop signs on the track, and round icon badges for cameras, rail crossings, humps
      *  and sharp limit drops. */
-    private fun drawRouteBar(canvas: Canvas) {
-        val st = navSession.state.value
+    private fun drawRouteBar(canvas: Canvas, st: NavSession.State, palette: CarMapPalette) {
         val route = st.route ?: return
         if (route.polyline.size < 2) return
         ensureRouteBarMarks(route)
@@ -3043,7 +3046,7 @@ class CarMapRenderer(
         val trackH = (trackBot - trackTop).coerceAtLeast(1f)
         fun yAt(f: Double): Float = trackBot - (f.toFloat() * trackH)
 
-        val night = isNight()
+        val night = palette === CarMapPalette.NIGHT
         if (!model.reachesDestination) {
             val distText = app.vela.ui.formatDistance(model.spanM)
             routeBarLabelPaint.textSize = 13f * k
@@ -3053,10 +3056,10 @@ class CarMapRenderer(
             val pillLeft = (trackCx - pillW * 0.5f).coerceAtLeast(vis.left + 4f * k)
             val pillCx = pillLeft + pillW * 0.5f
             val cy = topY + 12f * k
-            routeBarTrackPaint.color = if (night) COLOR_RB_LABEL_BG_NIGHT else COLOR_RB_LABEL_BG_DAY
+            routeBarTrackPaint.color = palette.surface
             routeBarRect.set(pillLeft, cy - 10f * k, pillLeft + pillW, cy + 6f * k)
             canvas.drawRoundRect(routeBarRect, 7f * k, 7f * k, routeBarTrackPaint)
-            routeBarLabelPaint.color = if (night) COLOR_RB_INK_NIGHT else COLOR_RB_INK_DAY
+            routeBarLabelPaint.color = palette.ink
             canvas.drawText(distText, pillCx, cy + 2f * k, routeBarLabelPaint)
         }
 
@@ -3142,7 +3145,7 @@ class CarMapRenderer(
         routeBarPath.lineTo(trackCx, trackBot + ar * 0.42f)
         routeBarPath.lineTo(trackCx - ar * 0.78f, trackBot + ar * 0.85f)
         routeBarPath.close()
-        routeBarTrackPaint.color = if (night) Color.WHITE else COLOR_RB_INK_DAY
+        routeBarTrackPaint.color = palette.ink
         canvas.drawPath(routeBarPath, routeBarTrackPaint)
     }
 

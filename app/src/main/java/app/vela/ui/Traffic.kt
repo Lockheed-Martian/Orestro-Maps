@@ -2,6 +2,13 @@ package app.vela.ui
 
 import android.content.Context
 import androidx.compose.runtime.mutableStateOf
+import org.maplibre.android.style.sources.TileSet
+
+// Traffic tiles are 256 px, so a z21 street view needs z22 imagery. The provider
+// returns HTTP 400 at z23. Cap requests at its last usable level.
+internal fun trafficTileSet(template: String) = TileSet("2.2.0", template).apply {
+    maxZoom = 22f
+}
 
 /**
  * Whether Google's live-traffic overlay is drawn on the map. A process-wide

@@ -11,7 +11,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import app.vela.ui.place.MapCardShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,11 +41,12 @@ internal fun AtlasSearchSheet(
     dock: Boolean, expanded: Boolean, focused: Boolean, sidebar: Boolean, sidebarWidth: Dp,
     onExpand: () -> Unit, onCollapse: () -> Unit, onDockMeasured: (Dp) -> Unit,
     edge: Modifier,
+    compactPage: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val panel = dock || expanded
     val density = LocalDensity.current
-    val shape = RoundedCornerShape(26.dp)
+    val shape = MapCardShape
     BoxWithConstraints(Modifier.fillMaxSize().then(
         if (panel) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))
         else Modifier,
@@ -58,8 +60,8 @@ internal fun AtlasSearchSheet(
         // Preserve a distinct taller stop so a second upward pull can reveal recent searches.
         val libraryHeight = 526.dp + 174.dp * (density.fontScale - 1f).coerceAtLeast(0f)
         val middleLimit = (tallHeight - 52.dp).coerceAtLeast(minOf(280.dp, tallHeight))
-        val regularHeight = maxOf(available * (if (side) .68f else .58f), libraryHeight)
-            .coerceAtMost(middleLimit)
+        val regularHeight = (if (compactPage) 306.dp + 132.dp * (density.fontScale - 1f).coerceAtLeast(0f)
+            else maxOf(available * (if (side) .68f else .58f), libraryHeight)).coerceAtMost(middleLimit)
         var tall by rememberSaveable { mutableStateOf(false) }
         LaunchedEffect(expanded, focused) {
             if (!expanded) tall = false else if (focused) tall = true
@@ -148,13 +150,18 @@ internal fun AtlasSearchSheet(
                 .padding(bottom = if (panel && expanded) 14.dp else 0.dp)) {
                 if (panel) {
                     val label = stringResource(if (expanded) R.string.atlas_collapse_menu else R.string.atlas_expand_menu)
-                    AtlasSheetHandle(Modifier.fillMaxWidth().height(36.dp), label) {
+                    // Compose extends a 40dp handle by 4dp above and below to reach its
+                    // 48dp touch target. Reserve that space before the editable search field.
+                    AtlasSheetHandle(Modifier.fillMaxWidth().height(40.dp), label) {
                         if (expanded) close() else open()
                     }
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(4.dp))
                 }
-                content()
-                if (panel && !expanded) Spacer(Modifier.height(8.dp))
+                // The glass is a sibling behind the content, so it cannot supply the theme's ink.
+                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                    content()
+                }
+                if (panel && !expanded) Spacer(Modifier.height(10.dp))
             }
         }
     }
@@ -171,7 +178,7 @@ internal fun AtlasSheetHandle(
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
     val gripWidth by animateDpAsState(
-        if (pressed) 43.dp else 36.dp,
+        if (pressed) 46.dp else 38.dp,
         animationSpec = spring(dampingRatio = .9f, stiffness = 980f),
         label = "Sheet grip",
     )

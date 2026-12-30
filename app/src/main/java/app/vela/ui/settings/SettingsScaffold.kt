@@ -125,11 +125,16 @@ internal fun SettingsScaffold(
             Surface(color = MaterialTheme.colorScheme.background) {
                 Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     .heightIn(min = 52.dp).padding(horizontal = 12.dp)) {
-                    if (compactTitle) Text(
-                        title, modifier = Modifier.align(Alignment.Center).padding(horizontal = 50.dp).semantics { heading() },
-                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    )
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = compactTitle,
+                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 50.dp),
+                        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(150)),
+                        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(90)),
+                    ) {
+                        Text(title, modifier = Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
                     IconButton(
                         onClick = onBack,
                         modifier = Modifier.align(Alignment.CenterStart).size(48.dp)

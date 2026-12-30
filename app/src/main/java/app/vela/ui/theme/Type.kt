@@ -28,7 +28,7 @@ private fun openSans(width: Float) = FontFamily(
 
 private val openSansCaption = openSans(100f)
 private val openSansText = openSans(98f)
-private val openSansDisplay = openSans(96f)
+private val openSansDisplay = openSans(95f)
 
 /**
  * An explicit [app.vela.ui.AppFont] choice replaces all widths and keeps its own spacing.
@@ -50,11 +50,11 @@ fun velaTypography(family: FontFamily? = null): Typography = Typography().run {
     copy(
         displayLarge = displayLarge.sized(44, 52, FontWeight.Bold, -0.8f),
         displayMedium = displayMedium.sized(38, 45, FontWeight.Bold, -0.7f),
-        displaySmall = displaySmall.sized(34, 41, FontWeight.Bold, -0.6f),
-        headlineLarge = headlineLarge.sized(34, 41, FontWeight.Bold, -0.6f),
-        headlineMedium = headlineMedium.sized(28, 34, FontWeight.Bold, -0.5f),
-        headlineSmall = headlineSmall.sized(22, 28, FontWeight.Bold, -0.35f),
-        titleLarge = titleLarge.sized(22, 28, FontWeight.Bold, -0.35f),
+        displaySmall = displaySmall.sized(34, 41, FontWeight.Bold, -0.85f),
+        headlineLarge = headlineLarge.sized(34, 41, FontWeight.Bold, -0.85f),
+        headlineMedium = headlineMedium.sized(28, 34, FontWeight.Bold, -0.65f),
+        headlineSmall = headlineSmall.sized(22, 28, FontWeight.Bold, -0.45f),
+        titleLarge = titleLarge.sized(22, 28, FontWeight.Bold, -0.45f),
         titleMedium = titleMedium.sized(17, 22, FontWeight.SemiBold, -0.32f),
         titleSmall = titleSmall.sized(15, 20, FontWeight.SemiBold, -0.15f),
         bodyLarge = bodyLarge.sized(17, 22, FontWeight.Normal, -0.3f),

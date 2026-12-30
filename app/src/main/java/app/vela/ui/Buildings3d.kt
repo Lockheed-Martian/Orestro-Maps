@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.mutableStateOf
 
 /**
- * Whether the basemap's `building-3d` fill-extrusion layer renders (z16+). Extrusion is
+ * Whether the basemap's `building-3d` fill-extrusion layer renders on a tilted map (z14+). Extrusion is
  * the most fragment-shader-expensive thing the map draws, so this is the one-tap lever
  * for "panning stutters when zoomed in" on weaker GPUs. ON by default; the flat
  * footprints (a separate fill layer) always stay.

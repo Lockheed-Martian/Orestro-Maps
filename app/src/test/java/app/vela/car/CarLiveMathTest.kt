@@ -26,21 +26,19 @@ class CarLiveMathTest {
         assertTrue(CarLiveMath.ease(0.06, 1.0) < 1.0)
     }
 
-    @Test fun `the arrow lies on the tilted road and still points where it turns`() {
-        assertEquals(1.0, CarLiveMath.puckSquash(0.0), 1e-12)
-        assertEquals(kotlin.math.cos(Math.toRadians(55.0)), CarLiveMath.puckSquash(55.0), 1e-12)
-        assertEquals(0.2, CarLiveMath.puckSquash(85.0), 1e-12)
-        val squash = CarLiveMath.puckSquash(55.0)
-        for (turn in listOf(0.0, 30.0, 90.0, 135.0, -60.0, 179.0)) {
-            // The bitmap's up, turned by the answer, then squashed, points along the turn.
-            val b = Math.toRadians(CarLiveMath.turnBeforeSquash(turn, squash))
-            val x = kotlin.math.sin(b)
-            val y = squash * kotlin.math.cos(b)
-            val drawn = Math.toDegrees(kotlin.math.atan2(x, y))
-            assertEquals(turn, drawn, 1e-9)
-        }
-        // Straight ahead needs no turn at any tilt.
-        assertEquals(0.0, CarLiveMath.turnBeforeSquash(0.0, 0.3), 1e-12)
+    @Test fun `heading follows the projected road clockwise from screen up even on a tilted map`() {
+        assertEquals(0.0, CarLiveMath.screenHeading(0f, -2f, 42.0), 1e-9)
+        assertEquals(90.0, CarLiveMath.screenHeading(3f, 0f, 42.0), 1e-9)
+        assertEquals(-90.0, CarLiveMath.screenHeading(-3f, 0f, 42.0), 1e-9)
+        assertEquals(135.0, CarLiveMath.screenHeading(4f, 4f, 42.0), 1e-9)
+        // A 45 degree course on the ground turns further on screen when the map tilts.
+        val dy = -10 * kotlin.math.cos(Math.toRadians(55.0))
+        assertEquals(60.1624, CarLiveMath.screenHeading(10f, dy.toFloat(), 45.0), 0.001)
+    }
+
+    @Test fun `a tiny projected separation falls back to the camera relative course`() {
+        assertEquals(42.0, CarLiveMath.screenHeading(1f, 1f, 42.0), 0.0)
+        assertEquals(-20.0, CarLiveMath.screenHeading(0f, 0f, -20.0), 0.0)
     }
 
     @Test fun `the glide starts and ends still`() {

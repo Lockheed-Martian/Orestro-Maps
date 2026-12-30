@@ -10,6 +10,7 @@ import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -268,7 +270,7 @@ fun AtlasDirectionsPanel(
                     AtlasRouteChoices(
                         routes, activeRoute, flockOnRoute, altsOpen, startClick,
                         onSelect = { i -> onSelectRoute(i); onAltsOpenChange(false) },
-                        modifier = Modifier.padding(horizontal = 10.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
                     )
                 }
                 if (short) locations()
@@ -440,47 +442,58 @@ internal fun ModeTabs(
     BoxWithConstraints(modifier.padding(horizontal = 12.dp)) {
         val dark = isAppInDarkTheme()
         val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-        val stacked = maxWidth < 380.dp * scale
-        // Large text wraps within equal quarters. Scroll only when four touch
-        // targets cannot physically fit, so Bike stays visible at 150% type.
-        val scroll = maxWidth < 210.dp
+        // At accessibility sizes a single quarter can split even “Transit” mid-word.
+        // Give the modes two rows before resorting to horizontal scrolling.
+        val twoRows = maxWidth < 196.dp * scale
+        val stacked = maxWidth < (if (twoRows) 188.dp else 380.dp) * scale
+        val scroll = maxWidth < 106.dp
         val group = RoundedCornerShape(if (stacked) 20.dp else 26.dp)
         val chip = RoundedCornerShape(if (stacked) 17.dp else 23.dp)
-        val background = if (dark) androidx.compose.ui.graphics.Color(0xFF515159) else androidx.compose.ui.graphics.Color.White
-        Row(
-            Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(group).background(app.vela.ui.theme.AtlasControls.field(dark))
-                .then(if (scroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        val background = if (dark) androidx.compose.ui.graphics.Color(0xFF505058) else androidx.compose.ui.graphics.Color.White
+        val modes = listOf(
+            Triple(TravelMode.DRIVE, R.string.place_mode_drive, Sym.DirectionsCar),
+            Triple(TravelMode.TRANSIT, R.string.place_mode_transit, Sym.DirectionsBus),
+            Triple(TravelMode.WALK, R.string.place_mode_walk, Sym.DirectionsWalk),
+            Triple(TravelMode.BICYCLE, R.string.place_mode_bike, Sym.DirectionsBike),
+        )
+        Column(
+            Modifier.fillMaxWidth().selectableGroup().clip(group)
+                .background(app.vela.ui.theme.AtlasControls.field(dark)).padding(3.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            listOf(
-                Triple(TravelMode.DRIVE, R.string.place_mode_drive, Sym.DirectionsCar),
-                Triple(TravelMode.TRANSIT, R.string.place_mode_transit, Sym.DirectionsBus),
-                Triple(TravelMode.WALK, R.string.place_mode_walk, Sym.DirectionsWalk),
-                Triple(TravelMode.BICYCLE, R.string.place_mode_bike, Sym.DirectionsBike),
-            ).forEach { (mode, label, icon) ->
-                val selected = mode == currentMode
-                val tint = if (selected) MaterialTheme.colorScheme.primary else ink
-                val item = (if (mode == TravelMode.DRIVE && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier)
-                    .then(if (scroll) Modifier.widthIn(min = 72.dp * scale) else Modifier.weight(1f))
-                    .fillMaxHeight().clip(chip)
-                    .background(if (selected) background else androidx.compose.ui.graphics.Color.Transparent)
-                    .dpadHighlight(chip)
-                    .selectable(selected = selected, role = androidx.compose.ui.semantics.Role.Tab) { onModeSelected(mode) }
-                    .heightIn(min = 48.dp).padding(horizontal = 3.dp, vertical = 4.dp)
-                val content: @Composable () -> Unit = {
-                    Icon(icon, contentDescription = stringResource(label), tint = tint, modifier = Modifier.size(20.dp))
-                    Text(
-                        modeEtas[mode] ?: stringResource(label), style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = tint,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
-                }
-                if (stacked) {
-                    Column(item, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { content() }
-                } else {
-                    Row(item, verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) { content() }
+            modes.chunked(if (twoRows) 2 else modes.size).forEach { groupModes ->
+                Row(
+                    Modifier.fillMaxWidth().height(IntrinsicSize.Min)
+                        .then(if (scroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    groupModes.forEach { (mode, label, icon) ->
+                        val selected = mode == currentMode
+                        val tint = if (selected && dark) androidx.compose.ui.graphics.Color.White
+                            else if (selected) MaterialTheme.colorScheme.primary else ink
+                        val item = (if (mode == TravelMode.DRIVE && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier)
+                            .then(if (scroll) Modifier.widthIn(min = 72.dp * scale) else Modifier.weight(1f))
+                            .fillMaxHeight()
+                            .then(if (selected) Modifier.shadow(2.dp, chip, clip = false) else Modifier)
+                            .clip(chip).background(if (selected) background else androidx.compose.ui.graphics.Color.Transparent)
+                            .dpadHighlight(chip)
+                            .selectable(selected = selected, role = androidx.compose.ui.semantics.Role.Tab) { onModeSelected(mode) }
+                            .heightIn(min = 48.dp).padding(horizontal = 3.dp, vertical = 4.dp)
+                        val content: @Composable () -> Unit = {
+                            Icon(icon, contentDescription = stringResource(label), tint = tint, modifier = Modifier.size(20.dp))
+                            Text(
+                                modeEtas[mode] ?: stringResource(label), style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = tint,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
+                        if (stacked) {
+                            Column(item, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { content() }
+                        } else {
+                            Row(item, verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) { content() }
+                        }
+                    }
                 }
             }
         }

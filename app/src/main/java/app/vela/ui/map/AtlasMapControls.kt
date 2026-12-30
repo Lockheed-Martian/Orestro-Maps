@@ -1,5 +1,7 @@
 package app.vela.ui.map
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -92,10 +94,10 @@ internal fun BoxScope.AtlasMapControls(controller: MapDpadController, vm: MapVie
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End))
         .padding(top = 10.dp, end = 12.dp)
     val controls: @Composable () -> Unit = {
-        ControlCapsule(horizontal) {
+        ControlCapsule(horizontal, divided = LayersButton.on.value) {
             if (LayersButton.on.value) {
                 RailButton(stringResource(R.string.map_layers), { layers = true }) {
-                    Icon(Sym.Map, null, Modifier.size(22.dp))
+                    Icon(Sym.Map, null, Modifier.size(23.dp))
                 }
             }
             RailButton(stringResource(R.string.mapscreen_center_on_my_location), locate) {
@@ -178,10 +180,10 @@ internal fun LocationPointer(modifier: Modifier = Modifier) {
     val ink = LocalContentColor.current
     Canvas(modifier.size(22.dp)) {
         val arrow = Path().apply {
-            moveTo(2.dp.toPx(), 10.7.dp.toPx())
+            moveTo(1.9.dp.toPx(), 10.dp.toPx())
             lineTo(19.8.dp.toPx(), 2.2.dp.toPx())
-            lineTo(11.3.dp.toPx(), 20.dp.toPx())
-            lineTo(10.7.dp.toPx(), 11.3.dp.toPx())
+            lineTo(12.dp.toPx(), 20.1.dp.toPx())
+            lineTo(10.3.dp.toPx(), 11.7.dp.toPx())
             close()
         }
         drawPath(arrow, ink, style = Stroke(width = 1.95.dp.toPx(), join = StrokeJoin.Round))
@@ -191,11 +193,20 @@ internal fun LocationPointer(modifier: Modifier = Modifier) {
 @Composable
 private fun ControlCapsule(
     horizontal: Boolean = false,
-    elevation: Dp = 3.dp,
+    divided: Boolean = false,
+    elevation: Dp = 4.dp,
     content: @Composable () -> Unit,
 ) {
     Box(Modifier.shadow(elevation, CircleShape, clip = true)) {
         AtlasGlass(Modifier.matchParentSize(), shape = CircleShape) {}
+        if (divided) {
+            val rule = MaterialTheme.colorScheme.onSurface.copy(alpha = .15f)
+            Canvas(Modifier.matchParentSize()) {
+                val half = 13.dp.toPx()
+                val d = if (horizontal) Offset(0f, half) else Offset(half, 0f)
+                drawLine(rule, center - d, center + d, .5.dp.toPx())
+            }
+        }
         if (horizontal) Row { content() } else Column { content() }
     }
 }
@@ -204,13 +215,19 @@ private fun ControlCapsule(
 private fun RailButton(label: String, action: () -> Unit, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val scale = animateFloatAsState(if (pressed) .91f else 1f,
+        tween(if (pressed) 80 else 170), label = "Map control press")
     Box(modifier.size(48.dp).dpadHighlight(CircleShape).clip(CircleShape)
         .then(if (pressed) Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = .1f)) else Modifier)
         .semantics { contentDescription = label }.clickable(
             role = Role.Button, onClick = action, interactionSource = interaction, indication = null,
         ),
         contentAlignment = Alignment.Center) {
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) { content() }
+        // Scale the artwork only. Adjacent actions keep their full hit rectangles.
+        Box(Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value },
+            contentAlignment = Alignment.Center) {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) { content() }
+        }
     }
 }
 

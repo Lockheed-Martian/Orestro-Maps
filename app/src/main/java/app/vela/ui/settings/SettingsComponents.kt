@@ -150,7 +150,7 @@ internal fun SettingsGroup(
         val colors = MaterialTheme.colorScheme
         androidx.compose.material3.Surface(
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            shape = MaterialTheme.shapes.medium,
+            shape = DpadShape(21.dp),
             color = if (colors.background == colors.surface) colors.surfaceContainer else colors.surface,
         ) {
             androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth(), content = content)

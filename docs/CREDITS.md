@@ -2,7 +2,7 @@
 
 ## Where Orestro Maps comes from
 
-Orestro Maps is a modified version of [Vela Maps](https://github.com/PimpinPumpkin/Vela), by PimpinPumpkin and the Vela contributors. The application and core now share one upstream release, [Vela v0.5.4310](https://github.com/PimpinPumpkin/Vela/tree/v0.5.4310) at [af82e97e](https://github.com/PimpinPumpkin/Vela/commit/af82e97e19f013dc678eec5b990e23dc6bc7e1da). Orestro Maps 0.6.3 uses that release’s unmodified core module.
+Orestro Maps is a modified version of [Vela Maps](https://github.com/PimpinPumpkin/Vela), by PimpinPumpkin and the Vela contributors. The application and core now share one upstream release, [Vela v0.5.4310](https://github.com/PimpinPumpkin/Vela/tree/v0.5.4310) at [af82e97e](https://github.com/PimpinPumpkin/Vela/commit/af82e97e19f013dc678eec5b990e23dc6bc7e1da). Orestro Maps 1.0.0 uses that release’s unmodified core module.
 
 Orestro Maps was first released as Atlas Map. This fork changes the interface for search, place cards, Street View, route planning and turn-by-turn guidance. It keeps the original Android application ID so existing users can update in place. See the [GPLv3 license](../LICENSE).
 

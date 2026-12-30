@@ -18,8 +18,6 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import app.vela.car.CarLocationAccess
 import app.vela.car.CarMapRenderer
-import app.vela.core.model.LatLng
-import app.vela.core.model.ShortcutKind
 import app.vela.car.appString
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -102,14 +100,18 @@ class MainCarScreen(carContext: CarContext, private val deps: CarDeps) :
             .addAction(mapAction(app.vela.R.drawable.ic_car_zoom_in) { renderer.zoomBy(1.0) })
             .addAction(mapAction(app.vela.R.drawable.ic_car_zoom_out) { renderer.zoomBy(-1.0) })
             .build()
+        // Leave the card header clear on an 800 × 480 unit or in split screen.
+        val withList = showsList()
+        val narrow = withList && renderer.surfaceWidthDp() in 1 until NARROW_MAP_DP
         val search = Action.Builder()
-            .setTitle(carContext.appString(app.vela.R.string.car_search))
+            .apply { if (!narrow) setTitle(carContext.appString(app.vela.R.string.car_search)) }
+            .primaryBlue(carContext.carAppApiLevel)
             .setIcon(icon(app.vela.R.drawable.ic_car_search))
             .setOnClickListener { screenManager.push(SearchCarScreen(carContext, deps)) }
             .build()
         val saved = mapAction(app.vela.R.drawable.ic_car_saved) { screenManager.push(SavedCarScreen(carContext, deps)) }
         val settings = mapAction(app.vela.R.drawable.ic_car_settings) { screenManager.push(CarSettingsScreen(carContext, deps)) }
-        if (!showsList()) {
+        if (!withList) {
             return NavigationTemplate.Builder()
                 .setActionStrip(
                     ActionStrip.Builder()
@@ -127,7 +129,7 @@ class MainCarScreen(carContext: CarContext, private val deps: CarDeps) :
 
         // PlaceListNavigationTemplate caps the list at MAX_ROWS (6) — adding more THROWS. Build the
         // candidates (Home, Work, recents, saved) and take the first 6, de-duped by location.
-        val rows = destinations(deps)
+        val rows = carDestinations(carContext, deps)
 
         // A car can connect before Vela was set up on the phone, so onboarding never asked for
         // location. The first row asks here; the map shows the world until the answer comes back.
@@ -140,8 +142,11 @@ class MainCarScreen(carContext: CarContext, private val deps: CarDeps) :
         // categories fill what is left, so the list is never empty on a new install. When not
         // every category fits, the last row opens all of them.
         val shown = rows.take(minOf(MAX_DESTINATIONS, free))
+        val here = if (needsLocation || lockedOut) null else renderer.lastFix()
         shown.forEach { d ->
-            list.addItem(destinationRow(carContext, d, browsable = true) { screenManager.push(RoutePreviewCarScreen(carContext, deps, d.name, d.location, address = d.address)) })
+            list.addItem(d.row(carContext, here, browsable = true) {
+                screenManager.push(RoutePreviewCarScreen(carContext, deps, d.name, d.location, address = d.address))
+            })
         }
         free -= shown.size
         val categories = NearbyCarScreen.driving()
@@ -153,20 +158,13 @@ class MainCarScreen(carContext: CarContext, private val deps: CarDeps) :
         }
         if (free > fit.size) list.addItem(moreNearbyRow())
 
-        // Beside the card on a narrow map (an 800 by 480 unit, or a split screen), the titled
-        // Search pill reached over the card's header; there it is the icon alone.
-        val narrow = renderer.surfaceWidthDp() in 1 until NARROW_MAP_DP
-        val listSearch = if (!narrow) search else Action.Builder()
-            .setIcon(icon(app.vela.R.drawable.ic_car_search))
-            .setOnClickListener { screenManager.push(SearchCarScreen(carContext, deps)) }
-            .build()
         return PlaceListNavigationTemplate.Builder()
             .setItemList(list.build())
             .setTitle(carContext.appString(app.vela.R.string.app_name))
             .setHeaderAction(Action.APP_ICON)
             .setActionStrip(
                 ActionStrip.Builder()
-                    .addAction(listSearch)
+                    .addAction(search)
                     // Puts the card away and leaves the map alone (issue #899). Not offered while
                     // the card's first row is a location prompt.
                     .apply { if (CarLocationAccess.check(carContext) && !lockedOut) addAction(mapAction(app.vela.R.drawable.ic_car_drive) { showList(false) }) }
@@ -184,7 +182,7 @@ class MainCarScreen(carContext: CarContext, private val deps: CarDeps) :
     private fun moreNearbyRow(): Row =
         Row.Builder()
             .setTitle(carContext.appString(app.vela.R.string.car_more_nearby))
-            .setImage(icon(app.vela.R.drawable.ic_car_search))
+            .badge(carContext, app.vela.R.drawable.ic_car_search)
             .setBrowsable(true)
             .setOnClickListener { screenManager.push(NearbyCarScreen(carContext, deps)) }
             .build()
@@ -246,26 +244,5 @@ class MainCarScreen(carContext: CarContext, private val deps: CarDeps) :
         private const val MAX_DESTINATIONS = 3
         // A map narrower than this has no room for the card and a titled Search side by side.
         private const val NARROW_MAP_DP = 960
-
-        /** A destination row: Home, Work, a recent or a saved place, with its kind's icon. */
-        data class Destination(val name: String, val location: LatLng, val address: String?, val iconRes: Int)
-
-        /** Home, Work, the recents and the saved places, one row per location. */
-        fun destinations(deps: CarDeps): List<Destination> = buildList {
-            deps.shortcuts.get(ShortcutKind.HOME)?.let { add(Destination(it.name, it.location, it.address, app.vela.R.drawable.ic_car_home)) }
-            deps.shortcuts.get(ShortcutKind.WORK)?.let { add(Destination(it.name, it.location, it.address, app.vela.R.drawable.ic_car_work)) }
-            deps.recentPlaces.recent().forEach { add(Destination(it.place.name, it.place.location, it.place.address, app.vela.R.drawable.ic_car_history)) }
-            deps.savedPlaces.saved().forEach { add(Destination(it.name, it.location, it.address, app.vela.R.drawable.ic_car_saved)) }
-        }.distinctBy { it.location.lat to it.location.lng }
-
-        /** A destination's row: its icon, the name and, when it adds something, the address. */
-        fun destinationRow(ctx: CarContext, d: Destination, browsable: Boolean, onClick: () -> Unit): Row =
-            Row.Builder()
-                .setTitle(d.name)
-                .setImage(CarIcon.Builder(IconCompat.createWithResource(ctx, d.iconRes)).build(), Row.IMAGE_TYPE_ICON)
-                .apply { d.address?.takeIf { it.isNotBlank() && it != d.name }?.let { addText(it) } }
-                .apply { if (browsable) setBrowsable(true) }
-                .setOnClickListener(onClick)
-                .build()
     }
 }

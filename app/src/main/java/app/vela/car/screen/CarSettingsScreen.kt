@@ -1,6 +1,8 @@
 package app.vela.car.screen
 
 import android.content.Context
+import androidx.annotation.DrawableRes
+import app.vela.R
 import androidx.car.app.CarContext
 import androidx.car.app.Screen
 import androidx.car.app.model.Action
@@ -26,37 +28,37 @@ class CarSettingsScreen(carContext: CarContext, private val deps: CarDeps) : Scr
     override fun onGetTemplate(): Template {
         val list = ItemList.Builder()
             .addItem(
-                toggleRow(app.vela.R.string.car_setting_voice, !deps.voiceGuide.muted) { on ->
+                toggleRow(R.string.car_setting_voice, R.drawable.ic_car_unmute, !deps.voiceGuide.muted) { on ->
                     app.vela.car.CarVoice.set(carContext, deps.voiceGuide, on)
                 },
             )
             // Lane arrows on the turn card (issue #866). Off, the card does not grow near a turn.
             .addItem(
-                toggleRow(app.vela.R.string.car_setting_lanes, app.vela.ui.CarLanes.on.value) { on ->
+                toggleRow(R.string.car_setting_lanes, R.drawable.ic_car_lanes, app.vela.ui.CarLanes.on.value) { on ->
                     app.vela.ui.CarLanes.set(carContext, on)
                 },
             )
             .addItem(
-                toggleRow(app.vela.R.string.car_setting_avoid_tolls, RoutingPrefs.avoidTolls) { on ->
+                toggleRow(R.string.car_setting_avoid_tolls, R.drawable.ic_car_tolls, RoutingPrefs.avoidTolls) { on ->
                     RoutingPrefs.avoidTolls = on
                     prefs.edit().putBoolean("avoid_tolls", on).apply()
                 },
             )
             .addItem(
-                toggleRow(app.vela.R.string.car_setting_avoid_highways, RoutingPrefs.avoidHighways) { on ->
+                toggleRow(R.string.car_setting_avoid_highways, R.drawable.ic_car_highways, RoutingPrefs.avoidHighways) { on ->
                     RoutingPrefs.avoidHighways = on
                     prefs.edit().putBoolean("avoid_highways", on).apply()
                 },
             )
             .addItem(
-                toggleRow(app.vela.R.string.car_setting_avoid_ferries, RoutingPrefs.avoidFerries) { on ->
+                toggleRow(R.string.car_setting_avoid_ferries, R.drawable.ic_car_ferries, RoutingPrefs.avoidFerries) { on ->
                     RoutingPrefs.avoidFerries = on
                     prefs.edit().putBoolean("avoid_ferries", on).apply()
                 },
             )
             // The phone's Traffic layer: Google's traffic raster on the car map with no route.
             .addItem(
-                toggleRow(app.vela.R.string.car_setting_traffic, app.vela.ui.Traffic.on.value) { on ->
+                toggleRow(R.string.car_setting_traffic, R.drawable.ic_car_traffic, app.vela.ui.Traffic.on.value) { on ->
                     app.vela.ui.Traffic.set(carContext, on)
                 },
             )
@@ -68,9 +70,10 @@ class CarSettingsScreen(carContext: CarContext, private val deps: CarDeps) : Scr
             .build()
     }
 
-    private fun toggleRow(title: Int, checked: Boolean, onChange: (Boolean) -> Unit): Row =
+    private fun toggleRow(title: Int, @DrawableRes glyph: Int, checked: Boolean, onChange: (Boolean) -> Unit): Row =
         Row.Builder()
             .setTitle(carContext.appString(title))
+            .badge(carContext, glyph)
             .setToggle(Toggle.Builder { on -> onChange(on); invalidate() }.setChecked(checked).build())
             .build()
 }

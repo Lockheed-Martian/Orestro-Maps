@@ -15,6 +15,46 @@ class AtlasContrastTest {
         assertTrue("$ink on $background is only $ratio:1", ratio >= 4.5f)
     }
 
+    @Test fun continuousCameraMotionNeverPostponesGlass() {
+        val clock = GlassFrameClock()
+        assertTrue(clock.request(1000) == 1000L)
+        clock.begin(1000, true)
+        assertTrue(!clock.finish())
+        assertTrue(clock.request(1008) == 1033L)
+        for (time in 1009L..1032L) assertTrue(clock.request(time) == null)
+        clock.begin(1033, true)
+        assertTrue(!clock.finish())
+        assertTrue(clock.request(1069) == 1069L)
+    }
+
+    @Test fun coalesceWhileBusyAndKeepTheFinalMapFrame() {
+        val clock = GlassFrameClock()
+        assertTrue(clock.request(1000) == 1000L)
+        clock.begin(1000, true)
+        for (time in 1001L..1059L) assertTrue(clock.request(time) == null)
+        assertTrue(clock.finish())
+        assertTrue(clock.request(1060) == 1060L)
+        clock.begin(1060, true)
+        assertTrue(!clock.finish())
+    }
+
+    @Test fun hiddenSurfaceDoesNotBlockNextVisibleFrame() {
+        val clock = GlassFrameClock()
+        assertTrue(clock.request(1000) == 1000L)
+        clock.begin(1000, false)
+        assertTrue(clock.request(1005) == 1005L)
+    }
+
+    @Test fun edgeLightRespondsToMapColorAndBrightnessInBothThemes() {
+        for (dark in listOf(false, true)) {
+            val water = glassLight(Color(0xFF208BFF), dark)
+            val land = glassLight(Color(0xFFFFB240), dark)
+            assertTrue(water.blue > water.red && land.red > land.blue)
+            assertTrue(glassLight(Color.White, dark).alpha > glassLight(Color.Black, dark).alpha)
+        }
+        assertTrue(glassLight(Color.Black, true).alpha < glassLight(Color.Black, false).alpha)
+    }
+
     @Test fun actionLabels() {
         checkInk(Color.White, AtlasControls.direction)
         checkInk(Color.White, AtlasControls.go)

@@ -1,5 +1,6 @@
 package app.vela.ui.map
 
+import app.vela.ui.theme.atlasReflection
 import app.vela.ui.icons.Sym
 import app.vela.ui.icons.SymOutlined
 
@@ -66,7 +67,7 @@ import androidx.compose.material3.Divider
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedAssistChip
-import androidx.compose.material3.ElevatedButton
+import app.vela.ui.theme.atlasPanelShadow
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.FloatingActionButton
@@ -142,6 +143,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.vela.BuildConfig
@@ -292,25 +294,35 @@ private fun androidx.compose.foundation.layout.BoxScope.OsmCredit(
         if (app.vela.ui.nav.VoiceSlideOutOpen.value) 0f else 1f,
         label = "osmCredit",
     )
-    Text(
-        stringResource(R.string.map_osm_attribution),
-        style = MaterialTheme.typography.labelSmall,
-        // Drawn on the map, so it follows the map's light or dark, as the scale bar over it does.
-        color = if (app.vela.ui.theme.isMapDark()) Color(0xFFB8C2CC) else Color(0xFF4A4A4A),
-        modifier = Modifier
-            .align(Alignment.BottomStart)
-            .navigationBarsPadding()
+    // A raised sheet shares its narrow top strip with the horizontal control rail.
+    // Fit the whole attribution there, respecting the selected typeface and font scaling.
+    val credit = stringResource(R.string.map_osm_attribution)
+    val style = MaterialTheme.typography.labelSmall
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 1)
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        Modifier.align(Alignment.BottomStart).navigationBarsPadding()
             .padding(start = start, bottom = bottom + speedBoxLift(movingFree))
-            .alpha(shown)
-            .background(if (app.vela.ui.theme.isMapDark()) Color(0xD91C1C1E) else Color(0xDDFFFFFF), RoundedCornerShape(6.dp))
-            .dpadHighlight(RoundedCornerShape(6.dp))
-            .clickable {
-                runCatching {
-                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.openstreetmap.org/copyright")))
+    ) {
+        val font = with(LocalDensity.current) {
+            val needed = measurer.measure(credit, style, maxLines = 1).size.width.coerceAtLeast(1)
+            val fit = ((maxWidth - 8.dp).toPx() / needed).coerceIn(.5f, 1f)
+            (style.fontSize.toDp() * fit).toSp()
+        }
+        Text(
+            credit, style = style, maxLines = 1, fontSize = font, lineHeight = font * 1.32f,
+            color = if (app.vela.ui.theme.isMapDark()) Color(0xFFB8C2CC) else Color(0xFF4A4A4A),
+            modifier = Modifier
+                .alpha(shown)
+                .background(if (app.vela.ui.theme.isMapDark()) Color(0xD91C1C1E) else Color(0xDDFFFFFF), RoundedCornerShape(6.dp))
+                .dpadHighlight(RoundedCornerShape(6.dp))
+                .clickable {
+                    runCatching {
+                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.openstreetmap.org/copyright")))
+                    }
                 }
-            }
-            .padding(horizontal = 4.dp, vertical = 2.dp),
-    )
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+        )
+    }
 }
 
 @Composable
@@ -450,8 +462,8 @@ fun MapScreen(
     }
 
     var searchFocused by remember { mutableStateOf(false) }
-    // The ribbon button's own menu: Your lists live here now, not inside the search page.
-    var listsSheetOpen by remember { mutableStateOf(false) }
+    // Preserve the page underneath so Back returns to either the dock or the library.
+    var listsOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     // --- D-pad-only operation (docs/dpad.md) -------------------------------------
     // dpadMode = user is driving with keys right now (always true with no touchscreen);
@@ -488,6 +500,8 @@ fun MapScreen(
             (state.results.isNotEmpty() || state.selected != null)
         ) {
             searchExpanded = false
+            // A delayed search response must not throw away an unfinished list edit.
+            if (state.selected != null) listsOpen = false
         }
     }
     // The search overlay is open when the entry page is expanded, whenever the field actually
@@ -501,7 +515,7 @@ fun MapScreen(
     // means a focused field always shows its overlay, which both prevents and self-heals that.
     // Under D-pad the field blurs when focus walks the rows, so `searchExpanded` still carries the
     // overlay there (blur must not close it); BACK clears both and closes as before.
-    val gates = SearchGates.of(state, searchExpanded, searchFocused)
+    val gates = SearchGates.of(state, searchExpanded, searchFocused, listsOpen = listsOpen)
     val searchOpen = gates.searchOpen
     // The results panel is open (not collapsed to the "N results" pill) → hide the bottom map
     // chrome (scale bar / locate FAB / Search this area) so it never draws on top of the list at
@@ -688,6 +702,7 @@ fun MapScreen(
             state.results.isNotEmpty(),
     ) {
         when {
+            listsOpen -> listsOpen = false
             state.areaPicking -> vm.cancelAreaPick()
             // Drawing: BACK takes the last point off, then leaves drawing.
             state.drawing != null && !searchOpen && state.selected == null -> if (state.drawing!!.pts.isEmpty()) vm.cancelDrawing() else vm.drawUndo()
@@ -930,6 +945,8 @@ fun MapScreen(
         focusManager.clearFocus()
         vm.cancelPickOrigin(); vm.cancelPickDestination(); vm.cancelPickStop()
     }
+    val openLists = { focusManager.clearFocus(); listsOpen = true }
+    val closeLists = { listsOpen = false }
     val searchBar: @Composable (Boolean) -> Unit = { inResults ->
     SearchBar(
         query = state.query,
@@ -959,11 +976,7 @@ fun MapScreen(
         onOfflineTap = vm::recheckConnectivity,
         dpadMode = dpadMode,
         onMic = onMic,
-        // Your lists sits beside the gear now (issue #290). Bare map only: with a
-        // place or results on screen the bar has other work to do.
-        onOpenLists = if (state.selected == null && state.results.isEmpty()) {
-            { listsSheetOpen = true }
-        } else null,
+        onOpenLists = if (state.selected == null && state.results.isEmpty()) openLists else null,
     )
     }
     // One-time routing offer for the home area (MapViewModel.maybeOfferRouting).
@@ -1207,7 +1220,7 @@ fun MapScreen(
     // cameras wouldn't appear until the next pan). Clears the layer when turned off.
     LaunchedEffect(app.vela.ui.Flock.on.value) { vm.refreshFlockNow() }
     LaunchedEffect(app.vela.ui.SpeedCams.on.value) { vm.refreshSpeedCamsNow() }
-    Box(Modifier.fillMaxSize()) {
+    app.vela.ui.theme.AtlasGlassHost {
         MapSurface(
             state = state,
             vm = vm,
@@ -1264,8 +1277,6 @@ fun MapScreen(
         // holder). One gate around everything after the map keeps the diff merge-friendly.
         val pipUi = app.vela.ui.PipMode.active.value
         if (!pipUi) {
-
-        MapStatusBarShade()
 
         // --- Debug badge (Settings → Developer → Building overlay debug) ---
         // Canary aid: fill-buildings auto-suppression state at a glance + a UI-thread FPS readout.
@@ -1391,10 +1402,22 @@ fun MapScreen(
             AtlasSearchSheet(
                 dock = browseDock, expanded = entryCard, focused = searchFocused,
                 sidebar = landscapeChrome, sidebarWidth = sidePanelWidthDp,
-                onExpand = { searchExpanded = true }, onCollapse = closeEntry,
+                onExpand = { if (!listsOpen) searchExpanded = true },
+                onCollapse = if (listsOpen) closeLists else closeEntry,
+                // Keep the dock at its short stop when the first list replaces the empty hint.
+                compactPage = listsOpen && !searchExpanded && state.lists.size <= 2 &&
+                    state.saved.isEmpty() && state.savedRoutes.isEmpty(),
                 onDockMeasured = { dockHeight = it },
                 edge = panelEdge,
             ) {
+                if (listsOpen) {
+                    ListsContent(
+                        state = state, vm = vm,
+                        onDismiss = closeLists,
+                        // Opening a list can be part of choosing a route endpoint or stop.
+                        onExit = { closeLists(); searchExpanded = false; focusManager.clearFocus() },
+                    )
+                } else {
                     if (entryCard || (state.selected == null && state.results.isEmpty() &&
                             !state.directionsOpen && state.streetView == null && !state.streetViewLoading)) {
                         searchBar(false)
@@ -1411,16 +1434,16 @@ fun MapScreen(
                                 ((state.pickingOrigin || state.pickingDest || state.pickingStop) && state.query.isBlank())
                             ) -> SearchEntryHost(state, vm, closeEntry, searchFocused,
                                 onCommit = { searchExpanded = false; focusManager.clearFocus() },
-                                onOpenLists = { listsSheetOpen = true }, onOpenSettings = onOpenSettings,
+                                onOpenLists = openLists, onOpenSettings = onOpenSettings,
                                 onCategory = { searchExpanded = false; focusManager.clearFocus(); vm.quickSearch(it) })
 
                         browseDock && state.resumeNavLabel != null -> ResumeNavCard(state.resumeNavLabel.orEmpty(), vm)
                         browseDock -> CategoryChips(
                             onPick = vm::quickSearch,
-                            modifier = Modifier.padding(top = 8.dp),
+                            modifier = Modifier.padding(top = 6.dp),
                         )
                     }
-
+                }
             }
         }
 
@@ -1515,22 +1538,8 @@ fun MapScreen(
             (state.navCameraDetached || state.previewStepIndex != null || navZoomOverride)
         NavCorner(state, navAway, movingFree, postedLimitKmh, landscapeChrome, navBarClearance, chromeLift, onRecenter = { vm.recenterNav(); navRecenterTick++ })
 
-        if (!state.navigating && state.showSearchThisArea && state.selected == null && !searchOpen && !resultsShown) {
-            ElevatedButton(
-                onClick = vm::searchThisArea,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    // Landscape with the results panel on the left: centered in the map beside it
-                    // (the start padding shifts the center), low, since nothing is under it there.
-                    .padding(
-                        start = if (landscapeChrome && state.results.isNotEmpty()) sidePanelWidthDp else 0.dp,
-                        bottom = if (landscapeChrome && state.results.isNotEmpty()) 24.dp else 24.dp + chromeLift,
-                    ),
-            ) {
-                Icon(Sym.Refresh, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-                Text(stringResource(R.string.mapscreen_search_this_area))
-            }
+        if (gates.areaSearchVisible) {
+            SearchAreaButton(if (landscapeChrome) sidePanelWidthDp else 0.dp, vm::searchThisArea)
         }
 
         // --- bottom overlay: arrival summary / nav controls / place sheet ---
@@ -1647,7 +1656,7 @@ fun MapScreen(
                 modifier = Modifier
                     .align(if (landscapeChrome) Alignment.BottomStart else Alignment.BottomCenter)
                     .landscapeColumn(landscapeChrome, sidePanelWidthDp)
-                    .navBarHost(landscapeChrome),
+                    .navBarHost(landscapeChrome, if (state.navigating) navBannerBottomPx else 0),
             )
 
             // Tap-to-stop (Settings > Navigation): the tapped place is OFFERED here, above the
@@ -1683,7 +1692,7 @@ fun MapScreen(
                     modifier = Modifier
                         .align(if (landscapeChrome) Alignment.BottomStart else Alignment.BottomCenter)
                         .landscapeColumn(landscapeChrome, sidePanelWidthDp)
-                        .navBarHost(landscapeChrome),
+                        .navBarHost(landscapeChrome, if (state.navigating) navBannerBottomPx else 0),
                 )
             }
 
@@ -1695,7 +1704,7 @@ fun MapScreen(
                 Modifier.then(behindRouteSearch)
                     .align(if (landscapeChrome) Alignment.BottomStart else Alignment.BottomCenter)
                     .landscapeColumn(landscapeChrome, sidePanelWidthDp)
-                    .navBarHost(landscapeChrome),
+                    .navBarHost(landscapeChrome, if (state.navigating) navBannerBottomPx else 0),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 NavControls(
@@ -2074,19 +2083,6 @@ fun MapScreen(
             if (!beside && !state.directionsOpen) ScaleBarReader(metersPerPixelState, movingFree, chromeLift)
         }
 
-            if (listsSheetOpen) {
-                ListsSheet(
-                    lists = state.lists,
-                    onOpenList = { listsSheetOpen = false; vm.openList(it) },
-                    onCreateList = { name -> vm.createList(name) },
-                    onUpdateList = vm::updateList,
-                    onDeleteList = vm::deleteList,
-                    onMoveList = vm::moveList,
-                    onDismiss = { listsSheetOpen = false },
-                    vm = vm,
-                )
-            }
-
         // Tap-through: the stop timeline for a route tapped on the departure board. It fills the
         // screen, so it is drawn after the map's floating pieces (the Street View preview, the
         // locate and layers buttons), which it covers. Tapping a stop opens that stop's own board,
@@ -2339,8 +2335,19 @@ private fun markersOf(state: MapUiState, filteredIds: Set<String>?): List<MapMar
 
 /** The nav bar and the step sheet it opens into: flush with the screen's bottom edge in portrait
  *  (the card pads its own content off the system bar), a floating card in the landscape column. */
-private fun Modifier.navBarHost(landscape: Boolean): Modifier =
+private fun Modifier.navBarHost(landscape: Boolean, bannerBottomPx: Int): Modifier =
     this.navigationBarsPadding().padding(start = if (landscape) NAV_LAND_EDGE_DP else 12.dp, end = 12.dp, bottom = 10.dp)
+        // The ETA row can grow taller than the estimate used for drag previews.
+        // Limit the complete card to the actual gap under the measured turn banner.
+        .layout { measurable, constraints ->
+            val height = if (bannerBottomPx > 0 && constraints.hasBoundedHeight)
+                (constraints.maxHeight - bannerBottomPx - 10.dp.roundToPx())
+                    .coerceIn(minOf(constraints.maxHeight, maxOf(constraints.minHeight, 108.dp.roundToPx())), constraints.maxHeight)
+            else constraints.maxHeight
+            val card = measurable.measure(constraints.copy(maxHeight = height))
+            layout(card.width, card.height) { card.place(0, 0) }
+        }
+
 
 /** Landscape nav cards sit this far from the safe left edge, as Google's do. */
 private val NAV_LAND_EDGE_DP = 8.dp
@@ -2639,8 +2646,8 @@ private fun SearchResults(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(30.dp)
-                        .dpadHighlight(RoundedCornerShape(6.dp))
+                        .height(40.dp)
+                        .dpadHighlight(CircleShape)
                         .onKeyEvent { ev ->
                             if ((ev.key == Key.DirectionCenter || ev.key == Key.Enter) && ev.type == KeyEventType.KeyUp) {
                                 if (collapsed) onExpand() else onExpandedChange(!expanded)
@@ -2654,13 +2661,12 @@ private fun SearchResults(
                 ) {
                     Box(
                         Modifier
-                            .size(width = 36.dp, height = 4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(SheetPalette.dim(dark).copy(alpha = 0.4f)),
+                            .size(width = 38.dp, height = 5.dp)
+                            .background(SheetPalette.ink(dark).copy(alpha = .32f), CircleShape),
                     )
                 }
                 if (searchField != null && picked == null) {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                    Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp)) {
                         searchField()
                     }
                 }
@@ -2744,11 +2750,14 @@ private fun SearchResults(
                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
+                val filterScroll = rememberScrollState()
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(start = 16.dp, end = 8.dp, bottom = 4.dp),
+                        .padding(horizontal = 12.dp)
+                        .atlasCategoryEdges(filterScroll)
+                        .horizontalScroll(filterScroll)
+                        .padding(start = 4.dp, end = 4.dp, bottom = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (mapLayers != null) Box {
@@ -2937,12 +2946,14 @@ private fun ResultPlaceCard(
     Column(
         Modifier
             .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(20.dp))
             .then(if (selected == true) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)) else Modifier)
-            .dpadHighlight(RoundedCornerShape(6.dp))
+            .dpadHighlight(RoundedCornerShape(20.dp))
             .combinedClickable(onClick = { onPick() }, onLongClick = onLongPress),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp),
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
         Column(Modifier.weight(1f)) {
@@ -3100,7 +3111,7 @@ private fun ResultPlaceCard(
         if (gallery.isNotEmpty()) {
             // The primary image has enough room to identify the place. Additional images remain
             // in a compact strip, with the full gallery accessible from the place card.
-            Column(Modifier.width(78.dp).clip(RoundedCornerShape(13.dp)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.width(78.dp).clip(RoundedCornerShape(17.dp)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 coil.compose.AsyncImage(
                     model = gallery.first().atWidth(220), contentDescription = null,
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
@@ -3120,7 +3131,7 @@ private fun ResultPlaceCard(
         }
         }
         Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 4.dp),
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (!app.vela.core.search.UnlocatedPlaces.has(place)) {
@@ -3150,6 +3161,32 @@ private fun ResultPlaceCard(
             }
         }
     } // card column
+}
+
+/** Keep the button above the collapsed results and credit, between the sidebar and the map tools. */
+@Composable
+private fun BoxScope.SearchAreaButton(sidebar: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+    val label = stringResource(R.string.mapscreen_search_this_area)
+    // The controls are 48dp wide, 12dp from the edge. Leave an 8dp gap on both sides.
+    val rail = 68.dp
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        Modifier.align(Alignment.TopCenter)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .padding(start = if (sidebar > 0.dp) sidebar + 8.dp else rail, end = rail, top = 10.dp),
+    ) {
+        val compact = maxWidth < 144.dp
+        Box(Modifier.atlasPanelShadow(CircleShape).dpadHighlight(CircleShape)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)) {
+            app.vela.ui.theme.AtlasGlass(Modifier.matchParentSize(), CircleShape) {}
+            val ink = MaterialTheme.colorScheme.primary
+            Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Sym.Refresh, contentDescription = if (compact) label else null, tint = ink)
+                if (!compact) Text(label, modifier = Modifier.padding(start = 8.dp), color = ink,
+                    style = MaterialTheme.typography.titleSmall)
+            }
+        }
+    }
 }
 
 /** Results bottom sheet call, split out of MapScreen: the call-site lambdas overflowed
@@ -3222,7 +3259,14 @@ private fun ResultActionButton(
     label: String,
     onClick: () -> Unit,
 ) {
-    TextButton(onClick = onClick, modifier = Modifier.dpadHighlight(CircleShape)) {
+    val dark = isAppInDarkTheme()
+    TextButton(onClick = onClick, modifier = Modifier.dpadHighlight(CircleShape),
+        shape = CircleShape,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 7.dp),
+        colors = ButtonDefaults.textButtonColors(
+            containerColor = app.vela.ui.theme.AtlasControls.secondary(dark),
+            contentColor = app.vela.ui.theme.AtlasControls.onSecondary(dark),
+        )) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(19.dp))
         Spacer(Modifier.width(5.dp))
         Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
@@ -3965,24 +4009,6 @@ private fun BoxScope.BuildingDebugBadge(overlayDebugState: String) {
     }
 }
 
-/** Soften busy map labels behind the clock and system icons. */
-@Composable
-private fun MapStatusBarShade() {
-    val density = LocalDensity.current
-    val top = WindowInsets.statusBars.getTop(density)
-    if (top == 0) return
-    val dark = app.vela.ui.theme.isMapDark()
-    val shade = remember(dark) {
-        val tint = if (dark) Color(0xFF15171D) else Color.White
-        androidx.compose.ui.graphics.Brush.verticalGradient(
-            0f to tint.copy(alpha = .85f),
-            .52f to tint.copy(alpha = .65f),
-            1f to tint.copy(alpha = 0f),
-        )
-    }
-    Box(Modifier.fillMaxWidth().height(with(density) { top.toDp() } + 14.dp).background(shade))
-}
-
 @Composable
 private fun BoxScope.NavTurnBanner(
     state: MapUiState,
@@ -4212,11 +4238,11 @@ private fun SearchEntryHost(
 
 @Composable
 internal fun categoryTint(label: Int): Color = when (label) {
-    R.string.cat_restaurants -> Color(0xFFC65B14)
-    R.string.cat_coffee -> Color(0xFF92643D)
-    R.string.cat_gas, R.string.cat_parking -> Color(0xFF2776B8)
-    R.string.cat_groceries, R.string.cat_parks, R.string.cat_ev -> Color(0xFF31814E)
-    R.string.cat_hotels, R.string.cat_things_to_do -> Color(0xFF8654AE)
+    R.string.cat_restaurants -> Color(0xFFD95B00)
+    R.string.cat_coffee -> Color(0xFF97623A)
+    R.string.cat_gas, R.string.cat_parking -> Color(0xFF0877CF)
+    R.string.cat_groceries, R.string.cat_parks, R.string.cat_ev -> Color(0xFF178452)
+    R.string.cat_hotels, R.string.cat_things_to_do -> Color(0xFF9452C8)
     else -> MaterialTheme.colorScheme.primary
 }
 
@@ -5620,223 +5646,222 @@ private fun FasterRouteCard(
     }
 }
 
-/** Manage-lists dialog (Your lists): create, rename, restyle or delete a list;
- *  tapping one opens its places. */
+/** The library subpage shares the search panel, grip and map controls. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun ListsSheet(
-    lists: List<app.vela.core.model.PlaceList>,
-    onOpenList: (String) -> Unit,
-    onCreateList: (String) -> String,
-    onUpdateList: (app.vela.core.model.PlaceList) -> Unit,
-    onDeleteList: (String) -> Unit,
-    onMoveList: (String, Int) -> Unit = { _, _ -> },
-    onDismiss: () -> Unit,
-    vm: MapViewModel? = null,
+private fun ListsContent(
+    state: MapUiState, vm: MapViewModel,
+    onDismiss: () -> Unit, onExit: () -> Unit,
 ) {
-    val savedState = vm?.state?.collectAsState()
+    val lists = state.lists
     val exportContext = androidx.compose.ui.platform.LocalContext.current // starts the one-list export's share sheet
     var editing by remember { mutableStateOf<app.vela.core.model.PlaceList?>(null) }
     var creating by remember { mutableStateOf(false) }
     // The Saved places picked for removing or moving to a list; null while not selecting.
     var pickedSaved by remember { mutableStateOf<Set<String>?>(null) }
-    // D-pad-first initial focus (hard rule, docs/dpad.md): a raw Dialog must place focus
-    // itself - land it on the New-list button so the menu opens usable with no wasted press.
     val listsAutoFocus = app.vela.ui.rememberDpadAutoFocus()
-    // Opened from the search page, the search field keeps its focus behind this dialog, and a
-    // focused field keeps the search page up over whatever is opened next. Every way out to the
-    // map drops that focus first, as a pick on the search page does. Read here, outside the
-    // dialog, this is the screen's focus manager rather than the dialog's.
-    val screenFocus = androidx.compose.ui.platform.LocalFocusManager.current
     // Lists picked by a long press, for deleting several at once (issue #748); null while not
     // selecting. A list about to be deleted on its own waits in deletingList for the question.
     var pickedLists by remember { mutableStateOf<Set<String>?>(null) }
     var deletingList by remember { mutableStateOf<app.vela.core.model.PlaceList?>(null) }
     var deletingPicked by remember { mutableStateOf(false) }
     var rowHeightPx by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    AtlasLibraryPanel(onDismiss) {
-        // The dialog's own tone, a step above the background, so the sheet reads as a sheet in
-        // the dark theme (issue #748) the way VelaDialog does.
-        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 6.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val pickedNowLists = pickedLists
+            if (pickedNowLists != null) {
+                Text(
+                    androidx.compose.ui.res.pluralStringResource(R.plurals.bulk_selected, pickedNowLists.size, pickedNowLists.size),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = { deletingPicked = true }, enabled = pickedNowLists.isNotEmpty(), modifier = Modifier.size(48.dp).dpadHighlight(CircleShape)) {
+                    Icon(SymOutlined.Delete, contentDescription = stringResource(R.string.list_delete), tint = if (pickedNowLists.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = { pickedLists = null }, modifier = Modifier.size(48.dp).dpadHighlight(CircleShape)) {
+                    Icon(Sym.Close, contentDescription = stringResource(R.string.bulk_done), tint = MaterialTheme.colorScheme.onSurface)
+                }
+            } else {
+                Text(
+                    stringResource(R.string.mapscreen_section_lists),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = { onExit(); vm.startDrawing() },
+                    modifier = Modifier.size(48.dp).dpadHighlight(CircleShape),
                 ) {
-                    val pickedNowLists = pickedLists
-                    if (pickedNowLists != null) {
-                        Text(
-                            androidx.compose.ui.res.pluralStringResource(R.plurals.bulk_selected, pickedNowLists.size, pickedNowLists.size),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(onClick = { deletingPicked = true }, enabled = pickedNowLists.isNotEmpty(), modifier = Modifier.size(40.dp).dpadHighlight(CircleShape)) {
-                            Icon(SymOutlined.Delete, contentDescription = stringResource(R.string.list_delete), tint = if (pickedNowLists.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(SymOutlined.Draw, stringResource(R.string.draw_action), Modifier.size(22.dp),
+                        tint = MaterialTheme.colorScheme.primary)
+                }
+                IconButton(onClick = { creating = true },
+                    modifier = Modifier.focusRequester(listsAutoFocus).size(48.dp).dpadHighlight(CircleShape)) {
+                    Icon(Sym.Add, stringResource(R.string.mapscreen_new_list), Modifier.size(24.dp),
+                        tint = MaterialTheme.colorScheme.primary)
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp).dpadHighlight(CircleShape)) {
+                    Icon(Sym.Close, stringResource(R.string.nav_done),
+                        Modifier.size(38.dp).background(MaterialTheme.colorScheme.surface, CircleShape).atlasReflection(CircleShape).padding(9.dp))
+                }
+            }
+        }
+        val empty = lists.isEmpty() && state.saved.isEmpty() && state.savedRoutes.isEmpty()
+        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).clip(RoundedCornerShape(20.dp))) {
+            if (empty) item {
+                Column(
+                    Modifier.fillParentMaxHeight().fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+                ) {
+                    Icon(SymOutlined.Bookmarks, null, Modifier.size(60.dp)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = .1f), CircleShape)
+                        .padding(14.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.lists_empty_hint),
+                        style = MaterialTheme.typography.bodyLarge,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            itemsIndexed(lists, key = { _, l -> l.id }) { index, list ->
+                val pickedNowLists = pickedLists
+                val pickedList = pickedNowLists?.contains(list.id)
+                // Swipe toward the start to delete, toward the end to edit (issue #748); a
+                // long press or a held OK starts selecting. The handle at the end reorders
+                // by drag, and on a keypad Up and Down on it move the list and OK opens the
+                // editor.
+                val openRow = {
+                    when {
+                        pickedNowLists != null -> pickedLists =
+                            if (list.id in pickedNowLists) pickedNowLists - list.id else pickedNowLists + list.id
+                        // There is no results page for a new list with no places or drawings.
+                        list.places.isEmpty() && list.shapes.isEmpty() -> editing = list
+                        else -> { onExit(); vm.openList(list.id) }
+                    }
+                }
+                val selectRow = { pickedLists = (pickedNowLists ?: emptySet()) + list.id }
+                val rowFocus = remember { FocusRequester() }
+                SwipeActionRow(
+                    onDelete = { if (list.places.isEmpty()) vm.deleteList(list.id) else deletingList = list },
+                    deleteLabel = stringResource(R.string.list_delete),
+                    onEdit = { editing = list },
+                    editLabel = stringResource(R.string.list_edit),
+                    background = MaterialTheme.colorScheme.surface,
+                ) {
+                    // The handle is the row's focus sibling, not its child: focus search
+                    // never enters a focused node's own children. Focus arriving from
+                    // outside the row lands on the row, never the handle, where Down would
+                    // move the list instead of walking the rows.
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surface)
+                            .onSizeChanged { rowHeightPx = it.height.toFloat() }
+                            .focusProperties { enter = { rowFocus } }
+                            .focusGroup()
+                            .padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            Modifier
+                                .weight(1f)
+                                .focusRequester(rowFocus)
+                                .dpadHighlight(RoundedCornerShape(8.dp))
+                                .dpadLongClick(onClick = openRow, onLongClick = selectRow)
+                                .combinedClickable(onClick = openRow, onLongClick = selectRow)
+                                .padding(start = 20.dp, top = 12.dp, bottom = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            when (pickedList) {
+                                null -> ListIconBadge(list.icon, Color(list.color), 22.dp)
+                                true -> Icon(Sym.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                                false -> Icon(SymOutlined.RadioButtonUnchecked, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                            }
+                            Spacer(Modifier.width(16.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(list.name, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                                // A list switched off the map (#988) says so, so its missing pins are explained.
+                                val count = androidx.compose.ui.res.pluralStringResource(R.plurals.lists_place_count, list.places.size, list.places.size)
+                                Text(
+                                    if (list.onMap) count else count + " · " + stringResource(R.string.list_hidden_on_map),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
-                        IconButton(onClick = { pickedLists = null }, modifier = Modifier.size(40.dp).dpadHighlight(CircleShape)) {
-                            Icon(Sym.Close, contentDescription = stringResource(R.string.bulk_done), tint = MaterialTheme.colorScheme.onSurface)
-                        }
-                    } else {
-                        Text(
-                            stringResource(R.string.mapscreen_section_lists),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f),
-                        )
-                        // Icons alone: the words crowded the title (issue #748).
-                        if (vm != null) IconButton(onClick = { screenFocus.clearFocus(); vm.startDrawing(); onDismiss() }, modifier = Modifier.size(40.dp).dpadHighlight(CircleShape)) {
-                            Icon(SymOutlined.Draw, contentDescription = stringResource(R.string.draw_action), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
-                        }
-                        IconButton(onClick = onDismiss, modifier = Modifier.dpadHighlight(CircleShape)) {
-                            Icon(Sym.Close, contentDescription = stringResource(R.string.nav_done))
-                        }
-                        IconButton(onClick = { creating = true }, modifier = Modifier.focusRequester(listsAutoFocus).size(40.dp).dpadHighlight(CircleShape)) {
-                            Icon(Sym.Add, contentDescription = stringResource(R.string.mapscreen_new_list), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
+                        // Custom order (issue #343): the store's array order is the display
+                        // order everywhere. The handle moves one row per row height dragged.
+                        if (lists.size > 1 && pickedNowLists == null) ReorderHandle(
+                            onMove = { d -> if ((d < 0 && index > 0) || (d > 0 && index < lists.size - 1)) vm.moveList(list.id, d) },
+                            onActivate = { editing = list },
+                            rowHeightPx = rowHeightPx,
+                            contentDescription = stringResource(R.string.list_reorder),
+                            modifier = Modifier.size(48.dp),
+                        ) else if (pickedNowLists == null) IconButton(onClick = { editing = list }, modifier = Modifier.size(48.dp).dpadHighlight(CircleShape)) {
+                            Icon(SymOutlined.Edit, contentDescription = stringResource(R.string.list_edit), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                         }
                     }
                 }
-                if (lists.isEmpty()) {
-                    Text(
-                        stringResource(R.string.lists_empty_hint),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                Divider()
+            }
+            // The rest of what you saved (issue #622 follow-up): every starred place and
+            // every saved route, with a pin for the ones the search page should show.
+            if (state.saved.isNotEmpty()) {
+                val pickedNow = pickedSaved
+                item {
+                    if (pickedNow != null) BulkBar(
+                        selection = pickedNow,
+                        all = state.saved.map { it.id }.toSet(),
+                        bulk = remember(lists) {
+                            ListBulk(
+                                targets = lists.map { it.id to it.name },
+                                onRemove = { ids -> vm.removeSavedPlaces(ids) },
+                                onMove = { ids, to -> vm.moveSavedPlacesToList(ids, to) },
+                                onCreateList = { name -> vm.createList(name) },
+                            )
+                        },
+                        ink = MaterialTheme.colorScheme.onSurface,
+                        onChange = { pickedSaved = it },
+                        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 6.dp),
+                    ) else Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { SheetSectionLabel(stringResource(R.string.saved_sheet_places)) }
+                        // The key path to selecting (a long press on a row is the touch one).
+                        IconButton(onClick = { pickedSaved = emptySet() }, modifier = Modifier.padding(end = 8.dp).size(48.dp).dpadHighlight(CircleShape)) {
+                            Icon(SymOutlined.CheckCircle, contentDescription = stringResource(R.string.bulk_select), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+                items(state.saved, key = { "sp:" + it.id }) { sp ->
+                    val isPicked = pickedNow?.contains(sp.id)
+                    SavedSheetRow(
+                        icon = when (isPicked) { null -> Sym.Star; true -> Sym.CheckCircle; false -> SymOutlined.RadioButtonUnchecked },
+                        title = sp.name, sub = sp.address, pinned = sp.pinned,
+                        onOpen = {
+                            if (pickedNow == null) { onExit(); vm.selectSaved(sp) }
+                            else pickedSaved = if (sp.id in pickedNow) pickedNow - sp.id else pickedNow + sp.id
+                        },
+                        onPin = { vm.setSavedPlacePinned(sp.id, !sp.pinned) },
+                        onLongPress = { pickedSaved = (pickedNow ?: emptySet()) + sp.id },
                     )
                 }
-                LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                    itemsIndexed(lists, key = { _, l -> l.id }) { index, list ->
-                        val pickedNowLists = pickedLists
-                        val pickedList = pickedNowLists?.contains(list.id)
-                        // Swipe toward the start to delete, toward the end to edit (issue #748); a
-                        // long press or a held OK starts selecting. The handle at the end reorders
-                        // by drag, and on a keypad Up and Down on it move the list and OK opens the
-                        // editor.
-                        val openRow = {
-                            if (pickedNowLists == null) { screenFocus.clearFocus(); onOpenList(list.id) }
-                            else pickedLists = if (list.id in pickedNowLists) pickedNowLists - list.id else pickedNowLists + list.id
-                        }
-                        val selectRow = { pickedLists = (pickedNowLists ?: emptySet()) + list.id }
-                        val rowFocus = remember { FocusRequester() }
-                        SwipeActionRow(
-                            onDelete = { if (list.places.isEmpty()) onDeleteList(list.id) else deletingList = list },
-                            deleteLabel = stringResource(R.string.list_delete),
-                            onEdit = { editing = list },
-                            editLabel = stringResource(R.string.list_edit),
-                            background = MaterialTheme.colorScheme.surface,
-                        ) {
-                            // The handle is the row's focus sibling, not its child: focus search
-                            // never enters a focused node's own children. Focus arriving from
-                            // outside the row lands on the row, never the handle, where Down would
-                            // move the list instead of walking the rows.
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .background(MaterialTheme.colorScheme.surface)
-                                    .onSizeChanged { rowHeightPx = it.height.toFloat() }
-                                    .focusProperties { enter = { rowFocus } }
-                                    .focusGroup()
-                                    .padding(end = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Row(
-                                    Modifier
-                                        .weight(1f)
-                                        .focusRequester(rowFocus)
-                                        .dpadHighlight(RoundedCornerShape(8.dp))
-                                        .dpadLongClick(onClick = openRow, onLongClick = selectRow)
-                                        .combinedClickable(onClick = openRow, onLongClick = selectRow)
-                                        .padding(start = 20.dp, top = 12.dp, bottom = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    when (pickedList) {
-                                        null -> ListIconBadge(list.icon, Color(list.color), 22.dp)
-                                        true -> Icon(Sym.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-                                        false -> Icon(SymOutlined.RadioButtonUnchecked, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
-                                    }
-                                    Spacer(Modifier.width(16.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(list.name, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-                                        // A list switched off the map (#988) says so, so its missing pins are explained.
-                                        val count = androidx.compose.ui.res.pluralStringResource(R.plurals.lists_place_count, list.places.size, list.places.size)
-                                        Text(
-                                            if (list.onMap) count else count + " · " + stringResource(R.string.list_hidden_on_map),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                                // Custom order (issue #343): the store's array order is the display
-                                // order everywhere. The handle moves one row per row height dragged.
-                                if (lists.size > 1 && pickedNowLists == null) ReorderHandle(
-                                    onMove = { d -> if ((d < 0 && index > 0) || (d > 0 && index < lists.size - 1)) onMoveList(list.id, d) },
-                                    onActivate = { editing = list },
-                                    rowHeightPx = rowHeightPx,
-                                    contentDescription = stringResource(R.string.list_reorder),
-                                ) else if (pickedNowLists == null) IconButton(onClick = { editing = list }, modifier = Modifier.size(40.dp).dpadHighlight(CircleShape)) {
-                                    Icon(SymOutlined.Edit, contentDescription = stringResource(R.string.list_edit), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                                }
-                            }
-                        }
-                        Divider()
-                    }
-                    // The rest of what you saved (issue #622 follow-up): every starred place and
-                    // every saved route, with a pin for the ones the search page should show.
-                    val st = savedState?.value
-                    if (st != null && st.saved.isNotEmpty()) {
-                        val pickedNow = pickedSaved
-                        item {
-                            if (pickedNow != null) BulkBar(
-                                selection = pickedNow,
-                                all = st.saved.map { it.id }.toSet(),
-                                bulk = remember(lists) {
-                                    ListBulk(
-                                        targets = lists.map { it.id to it.name },
-                                        onRemove = { ids -> vm.removeSavedPlaces(ids) },
-                                        onMove = { ids, to -> vm.moveSavedPlacesToList(ids, to) },
-                                        onCreateList = { name -> onCreateList(name) },
-                                    )
-                                },
-                                ink = MaterialTheme.colorScheme.onSurface,
-                                onChange = { pickedSaved = it },
-                                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 6.dp),
-                            ) else Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.weight(1f)) { SheetSectionLabel(stringResource(R.string.saved_sheet_places)) }
-                                // The key path to selecting (a long press on a row is the touch one).
-                                IconButton(onClick = { pickedSaved = emptySet() }, modifier = Modifier.padding(end = 8.dp).size(40.dp).dpadHighlight(CircleShape)) {
-                                    Icon(SymOutlined.CheckCircle, contentDescription = stringResource(R.string.bulk_select), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                                }
-                            }
-                        }
-                        items(st.saved, key = { "sp:" + it.id }) { sp ->
-                            val isPicked = pickedNow?.contains(sp.id)
-                            SavedSheetRow(
-                                icon = when (isPicked) { null -> Sym.Star; true -> Sym.CheckCircle; false -> SymOutlined.RadioButtonUnchecked },
-                                title = sp.name, sub = sp.address, pinned = sp.pinned,
-                                onOpen = {
-                                    if (pickedNow == null) { screenFocus.clearFocus(); onDismiss(); vm.selectSaved(sp) }
-                                    else pickedSaved = if (sp.id in pickedNow) pickedNow - sp.id else pickedNow + sp.id
-                                },
-                                onPin = { vm.setSavedPlacePinned(sp.id, !sp.pinned) },
-                                onLongPress = { pickedSaved = (pickedNow ?: emptySet()) + sp.id },
-                            )
-                        }
-                    }
-                    if (st != null && st.savedRoutes.isNotEmpty()) {
-                        item { SheetSectionLabel(stringResource(R.string.saved_sheet_routes)) }
-                        items(st.savedRoutes, key = { "sr:" + it.id }) { r ->
-                            SavedSheetRow(
-                                icon = Sym.Directions, title = r.name,
-                                sub = listOfNotNull(
-                                    if (r.isRun) androidx.compose.ui.res.pluralStringResource(R.plurals.saved_route_stops, r.stops.size, r.stops.size) else null,
-                                    r.destLabel.takeIf { it.isNotBlank() },
-                                ).joinToString(" · ").ifBlank { null },
-                                pinned = r.pinned,
-                                onOpen = { screenFocus.clearFocus(); onDismiss(); vm.openSavedRoute(r) },
-                                onPin = { vm.setSavedRoutePinned(r.id, !r.pinned) },
-                            )
-                        }
-                    }
+            }
+            if (state.savedRoutes.isNotEmpty()) {
+                item { SheetSectionLabel(stringResource(R.string.saved_sheet_routes)) }
+                items(state.savedRoutes, key = { "sr:" + it.id }) { r ->
+                    SavedSheetRow(
+                        icon = Sym.Directions, title = r.name,
+                        sub = listOfNotNull(
+                            if (r.isRun) androidx.compose.ui.res.pluralStringResource(R.plurals.saved_route_stops, r.stops.size, r.stops.size) else null,
+                            r.destLabel.takeIf { it.isNotBlank() },
+                        ).joinToString(" · ").ifBlank { null },
+                        pinned = r.pinned,
+                        onOpen = { onExit(); vm.openSavedRoute(r) },
+                        onPin = { vm.setSavedRoutePinned(r.id, !r.pinned) },
+                    )
                 }
             }
         }
@@ -5847,24 +5872,24 @@ private fun ListsSheet(
             // The new list takes the icon, the color and the sound picked here: it used to be made
             // with the defaults whatever was chosen.
             onSave = { name, icon, color, alert, onMap ->
-                val id = onCreateList(name)
-                onUpdateList(app.vela.core.model.PlaceList(id, name.trim(), icon, color, alert = alert, onMap = onMap))
+                val id = vm.createList(name)
+                vm.updateList(app.vela.core.model.PlaceList(id, name.trim(), icon, color, alert = alert, onMap = onMap))
                 creating = false
             },
             onDelete = null,
             onDismiss = { creating = false },
-            onPreviewSound = { sound, n -> vm?.playListSound(sound, n) },
+            onPreviewSound = { sound, n -> vm.playListSound(sound, n) },
         )
     }
     editing?.let { list ->
         ListEditorDialog(
             initial = list,
-            onSave = { name, icon, color, alert, onMap -> onUpdateList(list.copy(name = name, icon = icon, color = color, alert = alert, onMap = onMap)); editing = null },
-            onDelete = { onDeleteList(list.id); editing = null },
+            onSave = { name, icon, color, alert, onMap -> vm.updateList(list.copy(name = name, icon = icon, color = color, alert = alert, onMap = onMap)); editing = null },
+            onDelete = { vm.deleteList(list.id); editing = null },
             onDismiss = { editing = null },
-            onPreviewSound = { sound, n -> vm?.playListSound(sound, n) },
+            onPreviewSound = { sound, n -> vm.playListSound(sound, n) },
             // This one list as a file of its own (#822): the same shape as the export of all lists.
-            onExport = { vm?.exportListIntent(list.id)?.let { i -> runCatching { exportContext.startActivity(i) } }; editing = null },
+            onExport = { vm.exportListIntent(list.id)?.let { i -> runCatching { exportContext.startActivity(i) } }; editing = null },
         )
     }
     // A swiped list with places in it asks first; an empty one goes at once.
@@ -5873,7 +5898,7 @@ private fun ListsSheet(
             onDismissRequest = { deletingList = null },
             title = stringResource(R.string.list_delete_title, list.name),
             confirmText = stringResource(R.string.list_delete),
-            onConfirm = { onDeleteList(list.id); deletingList = null },
+            onConfirm = { vm.deleteList(list.id); deletingList = null },
             dismissText = stringResource(R.string.list_cancel),
             onDismiss = { deletingList = null },
         ) {
@@ -5886,7 +5911,7 @@ private fun ListsSheet(
             onDismissRequest = { deletingPicked = false },
             title = androidx.compose.ui.res.pluralStringResource(R.plurals.lists_delete_count, ids.size, ids.size),
             confirmText = stringResource(R.string.list_delete),
-            onConfirm = { ids.forEach(onDeleteList); pickedLists = null; deletingPicked = false },
+            onConfirm = { ids.forEach(vm::deleteList); pickedLists = null; deletingPicked = false },
             dismissText = stringResource(R.string.list_cancel),
             onDismiss = { deletingPicked = false },
         ) {}
@@ -6542,7 +6567,7 @@ private fun androidx.compose.foundation.layout.BoxScope.ScaleBarReader(
         modifier = Modifier
             .align(Alignment.BottomStart)
             .navigationBarsPadding()
-            .padding(start = 46.dp, bottom = 30.dp + chromeLift + speedBoxLift(movingFree)),
+            .padding(start = 8.dp, bottom = 30.dp + chromeLift + speedBoxLift(movingFree)),
     )
 }
 
@@ -6801,7 +6826,7 @@ private fun SavedSheetRow(
             Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
             if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
-        IconButton(onClick = onPin, modifier = Modifier.size(40.dp).dpadHighlight(CircleShape)) {
+        IconButton(onClick = onPin, modifier = Modifier.size(48.dp).dpadHighlight(CircleShape)) {
             Icon(
                 if (pinned) Sym.PushPin else SymOutlined.PushPin,
                 contentDescription = stringResource(if (pinned) R.string.saved_unpin else R.string.saved_pin),

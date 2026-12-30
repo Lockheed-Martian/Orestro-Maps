@@ -155,7 +155,8 @@ Onboarding.openDonate(context)
         SettingsGroup(title = stringResource(R.string.settings_version)) {
         // Tap to copy - bug reports need the exact version, and typing it from the screen
         // is error-prone (issue #58's one keeper suggestion).
-        val versionLine = stringResource(R.string.settings_version_line, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+        val displayVersion = BuildConfig.VERSION_NAME.replace("-beta.", " Beta ")
+        val versionLine = stringResource(R.string.settings_version_line, displayVersion, BuildConfig.VERSION_CODE)
         val versionCopied = stringResource(R.string.settings_version_copied)
         val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
         Text(

@@ -1,5 +1,6 @@
 package app.vela.ui.map
 
+import app.vela.ui.theme.atlasReflection
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -69,25 +70,26 @@ internal fun AtlasCategoryButton(label: String, icon: ImageVector, tint: Color, 
     val palette = MaterialTheme.colorScheme
     val fill = when {
         pressed -> palette.surfaceContainerHighest
-        expanded -> palette.surfaceContainerLow
-        else -> palette.surfaceContainerHigh
+        expanded -> if (app.vela.ui.theme.isAppInDarkTheme()) palette.surfaceContainerHigh else Color.White
+        app.vela.ui.theme.isAppInDarkTheme() -> palette.surfaceContainerHighest
+        else -> palette.surface
     }
     // Keep the feedback inside the pill. No outline, even as the row scrolls under a curved edge.
     Box(modifier.heightIn(min = 48.dp).dpadHighlight(CircleShape).clip(CircleShape)
         .clickable(role = Role.Button, interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.CenterStart) {
         Row(Modifier.then(if (expanded) Modifier.widthIn(min = 148.dp) else Modifier)
-            .background(fill.copy(alpha = if (LocalAtlasHighContrast.current || pressed) 1f else .86f), CircleShape)
-            .padding(start = if (expanded) 8.dp else 7.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
+            .background(fill.copy(alpha = if (expanded || LocalAtlasHighContrast.current || pressed) 1f else .82f), CircleShape).atlasReflection(CircleShape)
+            .padding(start = if (expanded) 8.dp else 6.dp, end = 13.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (expanded) 10.dp else 7.dp)) {
-            Box(Modifier.size(if (expanded) 31.dp else 25.dp).background(tint, CircleShape),
+            Box(Modifier.size(if (expanded) 32.dp else 28.dp).background(tint, CircleShape),
                 contentAlignment = Alignment.Center) {
                 Icon(icon, null, tint = if (tint.luminance() > .29f) Color(0xFF152239) else Color.White,
-                    modifier = Modifier.size(if (expanded) 18.dp else 15.dp))
+                    modifier = Modifier.size(if (expanded) 19.dp else 17.dp))
             }
             Text(label, style = if (expanded) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium, color = palette.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                fontWeight = FontWeight.SemiBold, color = palette.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

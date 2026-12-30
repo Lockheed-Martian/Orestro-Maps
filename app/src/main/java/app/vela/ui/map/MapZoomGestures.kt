@@ -15,6 +15,18 @@ import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.roundToInt
 
+private const val DRAIN_GAIN = 10.0
+private const val SNAP_LEVELS = 0.002
+private const val SETTLED_LEVELS = 0.0005
+
+/** A pan may coast while Locate changes the zoom. Only a zoom gesture owns its target. */
+internal fun gestureZoomStep(zoomActive: Boolean, flinging: Boolean, pending: Double): Double = when {
+    !zoomActive || !pending.isFinite() || abs(pending) <= SETTLED_LEVELS -> 0.0
+    flinging || abs(pending) <= SNAP_LEVELS -> pending
+    pending < 0 -> maxOf(pending, -DRAIN_GAIN * pending * pending)
+    else -> minOf(pending, DRAIN_GAIN * pending * pending)
+}
+
 /**
  * The map's zoom gestures, in place of MapLibre's: the pinch, and the one-finger zoom (tap, touch
  * again and drag: down zooms in, up zooms out). MapLibre keeps the pan, the turn, the tilt, the
@@ -410,28 +422,29 @@ internal class MapZoomGestures(
             } else flinging = false
         }
         val z = map.zoom
-        val a = target - z
-        if (abs(a) > SETTLED_LEVELS) {
-            val move = when {
-                flinging || abs(a) <= SNAP_LEVELS -> a
-                a < 0 -> maxOf(a, -DRAIN_GAIN * a * a)
-                else -> minOf(a, DRAIN_GAIN * a * a)
-            }
+        val move = gestureZoomStep(zoomActive, flinging, target - z)
+        if (move != 0.0) {
             map.setZoom(z + move, focal, 0)
             listener.onZoom()
         }
         when {
-            flinging || abs(a) > SETTLED_LEVELS -> postFrame()
+            flinging || move != 0.0 -> postFrame()
             mode == Mode.SETTLE -> end()
             // else the fingers are holding still: the next move posts a frame
         }
     }
 
-    private fun end() {
+    /** Locate is outside the map view, so its tap doesn't send us the usual ACTION_DOWN. */
+    fun cancelMomentum() {
+        if (mode == Mode.SETTLE) end(interrupted = true)
+    }
+
+    private fun end(interrupted: Boolean = false) {
         stopFrames()
         mode = Mode.IDLE
         gestures.rotateGestureDetector.isEnabled = true
         if (zoomActive) { zoomActive = false; listener.onZoomEnd() }
+        if (interrupted) return // No synthetic user move after a programmatic recenter.
         listener.onSettle()
         runCatching { map.moveCamera(CameraUpdateFactory.zoomBy(SETTLE_ZOOM)) }
     }
@@ -466,11 +479,6 @@ internal class MapZoomGestures(
         /** Drag before the one-finger zoom starts. Google Maps on the same phone ignores the first
          *  65 px. Dial `quickZoomDeadDp`. */
         const val QUICK_DEAD_DP = 20f
-        /** The share of the pending zoom `a` a frame takes: `min(|a|, DRAIN_GAIN a^2)`. */
-        const val DRAIN_GAIN = 10.0
-        /** A pending zoom this small is taken whole; at 10 a^2 a frame its tail would crawl. */
-        const val SNAP_LEVELS = 0.002
-        const val SETTLED_LEVELS = 0.0005
         /** The fling counts this share of the screen height as one zoom level. */
         const val FLING_LEVEL_OF_SCREEN = 0.125f
         const val FLING_MAX_LEVELS_PER_S = 15.0

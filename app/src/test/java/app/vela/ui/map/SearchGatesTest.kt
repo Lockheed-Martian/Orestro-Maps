@@ -12,6 +12,47 @@ class SearchGatesTest {
     private val place = Place(id = "g:1", name = "Somewhere", location = LatLng(38.5449, -121.7405))
     private val results = listOf(place, place.copy(id = "g:2", name = "Elsewhere"))
 
+    @Test fun `lists take over the map panel without losing a pending stop pick`() {
+        val stop = MapUiState(pickingStop = true, selected = place, results = results, query = "Cafe")
+        for (state in listOf(MapUiState(), stop)) {
+            val lists = SearchGates.of(state, false, false, driving = false, listsOpen = true)
+            assertTrue(lists.searchOpen)
+            assertTrue(lists.mapControls)
+            assertFalse(lists.resultsShown)
+            assertFalse(lists.fabChromeOk)
+            assertFalse(lists.pickingResults)
+        }
+        assertTrue(SearchGates.of(stop, false, false, driving = false).pickingResults)
+    }
+
+    @Test fun `area search is offered only for a panned collapsed search whose text still matches`() {
+        val active = MapUiState(
+            query = "  Cafe ", resultsQuery = "Cafe", results = results,
+            resultsCollapsed = true, showSearchThisArea = true,
+        )
+        fun offered(state: MapUiState) = SearchGates.of(state, false, false, driving = false).areaSearchVisible
+        assertTrue(offered(active))
+        for (state in listOf(
+            active.copy(query = "", results = emptyList()),
+            active.copy(query = " "),
+            active.copy(query = "Tea"),
+            active.copy(results = emptyList()),
+            active.copy(resultsQuery = null),
+            active.copy(resultsCollapsed = false),
+            active.copy(showSearchThisArea = false),
+            active.copy(searching = true),
+            active.copy(selected = place),
+            active.copy(openListId = "saved"),
+            active.copy(alongRouteDest = place),
+            active.copy(streetViewLoading = true),
+            active.copy(navigating = true),
+            active.copy(directionsOpen = true),
+            active.copy(pickingStop = true),
+        )) assertFalse(offered(state))
+        assertFalse(SearchGates.of(active, true, false, driving = false).areaSearchVisible)
+        assertFalse(SearchGates.of(active, false, false, driving = false, listsOpen = true).areaSearchVisible)
+    }
+
     @Test fun `the map keeps its tools across the library results place and route preview`() {
         for (state in listOf(
             MapUiState(),

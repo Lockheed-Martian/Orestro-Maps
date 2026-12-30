@@ -61,13 +61,13 @@ internal fun atlasSymbol(name: String, autoMirror: Boolean, outlined: Boolean): 
             "UTurnLeft" -> line("M18.5 21V9.5C18.5 1.5 6 1.5 6 9.5V16 M2.4 12.4L6 16L9.6 12.4", 2.8f)
             "ZoomOutMap" -> line("M4 10V4H10 M14 4H20V10 M20 14V20H14 M10 20H4V14", 2.45f)
             "Search" -> {
-                line(circle(10f, 10f, 7.15f), 2.45f)
-                line("M15.3 15.3L21.1 21.1", 2.85f)
+                line(circle(10.1f, 10.1f, 7.25f), 2.15f)
+                line("M15.5 15.5L21 21", 2.65f)
             }
             "Mic" -> {
                 val capsule = "M9 5.1C9 1 15 1 15 5.1V11.1C15 15.2 9 15.2 9 11.1Z"
                 if (outlined) line(capsule, 1.9f) else fill(capsule)
-                line("M5.4 10.2V11.1C5.4 20 18.6 20 18.6 11.1V10.2 M12 18V22 M8.7 22H15.3", 1.95f)
+                line("M5 10V11C5 20.2 19 20.2 19 11V10 M12 18V22", 2f)
             }
             "Settings" -> {
                 line("M10.1 2.2H13.9L14.5 4.4L15.8 5L17.9 3.9L20.1 6.1L19 8.2L19.6 9.5L21.8 10.1V13.9L19.6 14.5L19 15.8L20.1 17.9L17.9 20.1L15.8 19L14.5 19.6L13.9 21.8H10.1L9.5 19.6L8.2 19L6.1 20.1L3.9 17.9L5 15.8L4.4 14.5L2.2 13.9V10.1L4.4 9.5L5 8.2L3.9 6.1L6.1 3.9L8.2 5L9.5 4.4Z", 1.9f)
@@ -82,10 +82,10 @@ internal fun atlasSymbol(name: String, autoMirror: Boolean, outlined: Boolean): 
                 val ribbon = "M5.5 5.5Q5.5 2.6 8.4 2.6H15.6Q18.5 2.6 18.5 5.5V21.2L12 16.6L5.5 21.2Z"
                 if (outlined || name == "BookmarkBorder") line(ribbon) else fill(ribbon)
             }
-            "Close", "Clear" -> line("M5.5 5.5L18.5 18.5 M18.5 5.5L5.5 18.5", 2.55f)
+            "Close", "Clear" -> line("M5.6 5.6L18.4 18.4 M18.4 5.6L5.6 18.4", 2.4f)
             "Add" -> line("M4 12H20 M12 4V20", 2.4f)
             "Remove" -> line("M4 12H20", 2.4f)
-            "ChevronRight" -> line("M9 4.8L16 12L9 19.2", 2.7f)
+            "ChevronRight" -> line("M8.75 4.5L16 12L8.75 19.5", 2.4f)
             "ArrowBack" -> line("M15.5 3.7L7.2 12L15.5 20.3", 2.65f)
             "ArrowForward" -> line("M3.2 12H20.8 M13.3 4.5L20.8 12L13.3 19.5", 2.35f)
             "KeyboardArrowDown", "ExpandMore" -> line("M4.5 8.7L12 16.2L19.5 8.7", 2.5f)
