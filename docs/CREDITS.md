@@ -22,6 +22,8 @@ The app includes [Open Sans](../app/src/main/assets/licenses/OpenSans-OFL.txt), 
 
 Orestro Maps uses custom artwork alongside Google’s [Material Icons and Material Symbols](https://github.com/google/material-design-icons), including generated paths from Material Symbols Rounded. See the [Apache License 2.0](licenses/Apache-2.0.txt).
 
+The README uses the official [Obtainium badge](https://github.com/ImranR98/Obtainium/blob/main/assets/graphics/badge_obtainium.png) from the Obtainium project.
+
 ## Build dependencies
 
 - [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) provides the voice runtime.

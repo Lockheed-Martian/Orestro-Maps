@@ -6,7 +6,11 @@
 
 [Orestro Maps](https://orestro.com/orestro-maps/) is an **Apple Maps alternative for Android**. It’s a fork of [Vela Maps](https://github.com/PimpinPumpkin/Vela) with a new interface inspired by Apple Maps. Vela handles search, routing and turn-by-turn guidance. The search field and place details sit in a card you can reach with your thumb. Unfold your phone and the card moves to the left, leaving the rest of the screen for the map.
 
-**[Download Orestro Maps 1.0.0 for Android](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v1.0.0/Orestro-Maps-1.0.0.apk)** · [Release notes](https://github.com/Lockheed-Martian/Orestro-Maps/releases/tag/v1.0.0) · [Build from source](docs/BUILDING.md)
+<p align="center">
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22org.atlasmap.android%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FLockheed-Martian%2FOrestro-Maps%22%2C%22author%22%3A%22Lockheed-Martian%22%2C%22name%22%3A%22Orestro%20Maps%22%7D"><img src="docs/badge_obtainium.png" width="190" alt="Get Orestro Maps on Obtainium"></a>
+  <br>
+  <strong><a href="https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v1.0.0/Orestro-Maps-1.0.0.apk">Download the 1.0.0 APK</a></strong> · <a href="https://github.com/Lockheed-Martian/Orestro-Maps/releases/tag/v1.0.0">Release notes</a> · <a href="docs/BUILDING.md">Build from source</a>
+</p>
 
 <p align="center">
   <img src="docs/screenshots/1.0.0/phone-city.webp" width="30%" alt="3D buildings in downtown San Francisco above the search field and nearby categories">
@@ -42,11 +46,19 @@ Drag the card down to see more of the map. If you use larger text, it makes room
 
 ## Install and update
 
+### With Obtainium
+
+On Android, tap the badge above and choose **Continue** to add Orestro Maps to [Obtainium](https://obtainium.imranr.dev/). You can then install the app and get updates from GitHub.
+
+If your browser doesn’t open Obtainium, tap **Add** in Obtainium and paste `https://github.com/Lockheed-Martian/Orestro-Maps`.
+
+### Direct APK download
+
 1. On a device running **Android 8.0 or later**, download [Orestro-Maps-1.0.0.apk](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v1.0.0/Orestro-Maps-1.0.0.apk). You can verify the file against [SHA256SUMS.txt](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v1.0.0/SHA256SUMS.txt).
 2. Open the file. If Android asks, allow your browser or file manager to install this app. You can turn that permission off afterward.
 3. Choose **Install** or **Update**. On the first launch, choose which online services you want to use.
 
-If you have an earlier Orestro Maps release, 1.0.0 Beta 1 or Atlas Map, choose **Update** to keep your saved places, offline maps and settings. Orestro Maps installs separately from Vela. To update Orestro Maps, download the next APK here and open it over your existing installation. If Android reports a signature conflict, back up your saved places before removing anything. [Build and signing details](docs/BUILDING.md)
+If you have an earlier Orestro Maps release, 1.0.0 Beta 1 or Atlas Map, choose **Update** to keep your saved places, offline maps and settings. Orestro Maps installs separately from Vela. If Android reports a signature conflict, back up your saved places before removing anything. [Build and signing details](docs/BUILDING.md)
 
 ## Maps and privacy
 
