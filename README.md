@@ -9,14 +9,16 @@
 **[Download Orestro Maps 1.0.0 for Android](https://github.com/Lockheed-Martian/Orestro-Maps/releases/download/v1.0.0/Orestro-Maps-1.0.0.apk)** · [Release notes](https://github.com/Lockheed-Martian/Orestro-Maps/releases/tag/v1.0.0) · [Build from source](docs/BUILDING.md)
 
 <p align="center">
-  <img src="docs/screenshots/phone-place.png" width="33%" alt="Ferry Building place card with directions, Go, Street View and opening hours">
+  <img src="docs/screenshots/1.0.0/phone-city.webp" width="30%" alt="3D buildings in downtown San Francisco above the search field and nearby categories">
   &nbsp;
-  <img src="docs/screenshots/phone-guidance.png" width="33%" alt="Turn-by-turn guidance on Sansome Street with the next two turns above the map and arrival time below">
+  <img src="docs/screenshots/1.0.0/phone-place.webp" width="30%" alt="Ferry Building hours, photos and directions in a floating place card">
+  &nbsp;
+  <img src="docs/screenshots/1.0.0/phone-guidance.webp" width="30%" alt="Turn-by-turn guidance on Sansome Street with a right turn ahead onto Clay Street">
 </p>
 
 ## What’s new in 1.0.0
 
-Zoom in on an intersection and the traffic lines stay sharp. The glass controls update as you move the map. Tap **3D** to see raised buildings in areas with height data.
+Zoom in on an intersection and the traffic lines stay sharp. The glass controls update as you move the map. Tap **3D** on the [street map](docs/screenshots/1.0.0/phone-map.webp) to see raised buildings in areas with height data.
 
 **Your lists** now opens in the floating map card. On an unfolded phone or tablet, **Search this area** stays clear of the card. In Android Auto, tap the list icon on the main map for destinations and nearby categories. [Full changelog](CHANGELOG.md)
 
@@ -26,15 +28,17 @@ Tap **Search Maps** to type an address, or pull up the card to browse nearby caf
 
 During a trip, tap the arrival time or pull up the card to see the next turns. Swipe across the turn panel to preview a maneuver, then tap it to return to live guidance. Tap the speaker to hear all directions, alerts only or nothing.
 
-If you’re trying to find the right entrance, tap **Street View** where imagery is available. You can look around in Google Street View and still see which way you’re facing on the map below. Tap the compass to return the map to north up.
+If you’re trying to find the right entrance, tap **Street View** or the **360°** preview where imagery is available. You can look around in Google Street View and still see which way you’re facing on the map below. Tap the compass to return the map to north up.
 
 Drag the card down to see more of the map. If you use larger text, it makes room for extra rows of buttons.
 
 <p align="center">
-  <img src="docs/screenshots/fold-guidance.png" width="78%" alt="Night guidance on an unfolded phone with the trip card at bottom left and the route on the right">
+  <img src="docs/screenshots/1.0.0/fold-routes.webp" width="46%" alt="Three routes to the ferry terminal on an unfolded phone in dark mode">
+  &nbsp;
+  <img src="docs/screenshots/1.0.0/fold-guidance.webp" width="46%" alt="Night guidance on an unfolded phone with the next turn at upper left and trip details below">
 </p>
 
-[Place details on a foldable](docs/screenshots/fold-mini.png) · [Street View](docs/screenshots/phone-split.png) · [Large text on a phone](docs/screenshots/phone-grid.png) · [Tablet layout](docs/screenshots/tablet-place.png) · [Street View in dark mode](docs/screenshots/fold-split-large.png)
+[Place details on a foldable](docs/screenshots/1.0.0/fold-place.webp) · [Street View](docs/screenshots/1.0.0/phone-street.webp) · [Large text on a phone](docs/screenshots/1.0.0/phone-large.webp) · [Tablet layout](docs/screenshots/1.0.0/tablet-place.webp) · [Street View in dark mode](docs/screenshots/1.0.0/fold-street.webp)
 
 ## Install and update
 
